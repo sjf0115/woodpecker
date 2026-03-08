@@ -1,0 +1,8 @@
+package com.woodpecker.common.entity.job;
+
+/**
+ *  data quality job parameter, only contains base parameter
+ */
+public class DataProfileJobParameter extends BaseJobParameter {
+
+}
