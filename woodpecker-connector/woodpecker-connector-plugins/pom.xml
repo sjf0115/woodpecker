@@ -6,6 +6,7 @@
         <groupId>com.woodpecker</groupId>
         <artifactId>woodpecker</artifactId>
         <version>1.0.0</version>
+        <relativePath>../../pom.xml</relativePath>
     </parent>
     <modelVersion>4.0.0</modelVersion>
 
@@ -16,6 +17,7 @@
         <module>woodpecker-connector-jdbc</module>
         <module>woodpecker-connector-mysql</module>
         <module>woodpecker-connector-hive</module>
+        <module>woodpecker-connector-clickhouse</module>
         <module>woodpecker-connector-all</module>
         <module>woodpecker-connector-file</module>
     </modules>

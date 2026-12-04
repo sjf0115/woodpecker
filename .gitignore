@@ -51,5 +51,9 @@ build/
 .vite/
 .qoder/
 
-woodpecker-ui/node3/*
-woodpecker-ui/node_modules3/*
+woodpecker-ui/node/*
+woodpecker-ui/node_modules/*
+
+### logs & build output ###
+*.log
+woodpecker-ui/dist/

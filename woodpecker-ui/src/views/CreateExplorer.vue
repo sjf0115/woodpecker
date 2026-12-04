@@ -14,9 +14,9 @@
             >
               <el-option 
                 v-for="type in dataSourceTypes" 
-                :key="type.code" 
-                :label="type.name" 
-                :value="type.code" 
+                :key="type.key" 
+                :label="type.label" 
+                :value="type.key" 
               />
             </el-select>
           </el-form-item>
@@ -31,9 +31,9 @@
             >
               <el-option 
                 v-for="source in dataSources" 
-                :key="source.id" 
-                :label="source.name" 
-                :value="source.id" 
+                :key="source.datasourceId" 
+                :label="source.datasourceName" 
+                :value="source.datasourceId" 
               />
             </el-select>
           </el-form-item>
@@ -48,9 +48,9 @@
             >
               <el-option 
                 v-for="db in databases" 
-                :key="db.id" 
+                :key="db.name" 
                 :label="db.name" 
-                :value="db.id" 
+                :value="db.name" 
               />
             </el-select>
           </el-form-item>
@@ -64,9 +64,9 @@
             >
               <el-option 
                 v-for="table in tables" 
-                :key="table.id" 
+                :key="table.name" 
                 :label="table.name" 
-                :value="table.id" 
+                :value="table.name" 
               />
             </el-select>
           </el-form-item>
@@ -157,13 +157,13 @@ const advancedForm = reactive({
 // 获取数据源类型
 const fetchDataSourceTypes = async () => {
   try {
-    const res = await fetch(`${API_BASE}/datasource/types`)
+    const res = await fetch(`${API_BASE}/datasource/type/list`)
     const result = await res.json()
     if (result.code === 200) {
       dataSourceTypes.value = result.data
       if (result.data.length > 0) {
-        form.dataSourceType = result.data[0].code
-        await fetchDataSources(result.data[0].code)
+        form.dataSourceType = result.data[0].key
+        await fetchDataSources(result.data[0].key)
       }
     }
   } catch (error) {
@@ -174,7 +174,11 @@ const fetchDataSourceTypes = async () => {
 // 获取数据源
 const fetchDataSources = async (typeCode: string) => {
   try {
-    const res = await fetch(`${API_BASE}/datasource/list?typeCode=${typeCode}`)
+    const res = await fetch(`${API_BASE}/datasource/list`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ datasourceType: typeCode }),
+    })
     const result = await res.json()
     if (result.code === 200) {
       dataSources.value = result.data
@@ -205,10 +209,10 @@ const fetchDatabases = async (dataSourceId: string) => {
   }
 }
 
-// 获取表
-const fetchTables = async (databaseId: string) => {
+// 获取表（实时元数据：数据源ID + 库名，路径参数）
+const fetchTables = async (database: string) => {
   try {
-    const res = await fetch(`${API_BASE}/datasource/database/${databaseId}/tables`)
+    const res = await fetch(`${API_BASE}/datasource/${form.dataSource}/${encodeURIComponent(database)}/tables`)
     const result = await res.json()
     if (result.code === 200) {
       tables.value = result.data
@@ -228,8 +232,8 @@ const onSourceChange = (sourceId: string) => {
   fetchDatabases(sourceId)
 }
 
-const onDatabaseChange = (dbId: string) => {
-  fetchTables(dbId)
+const onDatabaseChange = (dbName: string) => {
+  fetchTables(dbName)
 }
 
 // 提交表单
@@ -246,8 +250,8 @@ const submitForm = async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         dataSourceId: form.dataSource,
-        databaseId: form.database,
-        tableId: form.table,
+        databaseName: form.database,
+        tableName: form.table,
         fieldExplorer: form.fieldExplorer,
         sampleRate: advancedForm.sampleRate,
         parallelism: advancedForm.parallelism,
@@ -279,7 +283,7 @@ const resetForm = () => {
   databases.value = []
   tables.value = []
   if (dataSourceTypes.value.length > 0) {
-    form.dataSourceType = dataSourceTypes.value[0].code
+    form.dataSourceType = dataSourceTypes.value[0].key
     fetchDataSources(form.dataSourceType)
   }
 }

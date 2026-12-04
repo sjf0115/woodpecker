@@ -1,27 +1,17 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router'
-import SideNav from './components/SideNav.vue'
+import { computed } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
+import MainLayout from './layouts/MainLayout.vue'
+
+const route = useRoute()
+// 登录页不套用主布局（顶栏+侧边菜单）
+const isLoginPage = computed(() => route.path === '/login')
 </script>
 
 <template>
-  <div class="app-container">
-    <SideNav />
-    <main class="main-content">
-      <RouterView />
-    </main>
-  </div>
+  <MainLayout v-if="!isLoginPage" />
+  <RouterView v-else />
 </template>
 
 <style scoped>
-.app-container {
-  display: flex;
-  height: 100vh;
-  width: 100vw;
-}
-
-.main-content {
-  flex: 1;
-  overflow: auto;
-  background-color: #ffffff;
-}
 </style>

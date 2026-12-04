@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.annotation.JsonPOJOBuilder;
 import java.text.MessageFormat;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static java.util.Objects.requireNonNull;
 
@@ -49,6 +50,13 @@ public class PluginParams {
     @JsonProperty("emit")
     protected List<String> emit;
 
+    /**
+     * 条件展示：仅当指定字段等于指定值时才展示该参数，
+     * 形如 {"field":"auth_type","value":"kerberos"}；为空则始终展示。
+     */
+    @JsonProperty("showWhen")
+    protected Map<String, Object> showWhen;
+
     protected PluginParams(Builder builder) {
 
         requireNonNull(builder, MessageFormat.format(NULL_LOG,"builder"));
@@ -63,6 +71,7 @@ public class PluginParams {
         this.value = builder.value;
         this.validateList = builder.validateList;
         this.emit = builder.emit;
+        this.showWhen = builder.showWhen;
 
     }
 
@@ -91,6 +100,8 @@ public class PluginParams {
 
         protected List<String> emit;
 
+        protected Map<String, Object> showWhen;
+
         public Builder(String field,
                        FormType type,
                        String title) {
@@ -110,7 +121,8 @@ public class PluginParams {
                        @JsonProperty("props") Object props,
                        @JsonProperty("value") Object value,
                        @JsonProperty("validate") List<Validate> validateList,
-                       @JsonProperty("emit") List<String> emit
+                       @JsonProperty("emit") List<String> emit,
+                       @JsonProperty("showWhen") Map<String, Object> showWhen
         ) {
             requireNonNull(field, "field is null");
             requireNonNull(type, "type is null");
@@ -121,7 +133,13 @@ public class PluginParams {
             this.value = value;
             this.validateList = validateList;
             this.emit = emit;
+            this.showWhen = showWhen;
             this.type = types.get(type);
+        }
+
+        public Builder setShowWhen(Map<String, Object> showWhen) {
+            this.showWhen = showWhen;
+            return this;
         }
 
         public PluginParams build() {
@@ -156,6 +174,14 @@ public class PluginParams {
 
     public List<String> getEmit() {
         return emit;
+    }
+
+    public Map<String, Object> getShowWhen() {
+        return showWhen;
+    }
+
+    public void setShowWhen(Map<String, Object> showWhen) {
+        this.showWhen = showWhen;
     }
 }
 

@@ -24,7 +24,8 @@
         <span v-if="item.hot" class="hot-tag">HOT</span>
       </div>
     </div>
-    <div class="nav-footer">
+    <!-- 登录功能暂时禁用，隐藏退出登录入口，后续再完善 -->
+    <div v-if="false" class="nav-footer">
       <div class="nav-item logout-item" @click="handleLogout">
         <el-icon class="nav-icon"><SwitchButton /></el-icon>
         <span class="nav-text">退出登录</span>
@@ -37,7 +38,7 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
-import { Compass, Clock, Document, DataLine, User, SwitchButton } from '@element-plus/icons-vue'
+import { Compass, Clock, Document, DataLine, User, SwitchButton, CopyDocument, Coin } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const route = useRoute()
@@ -50,11 +51,21 @@ const menuItems = [
   { key: 'scheduled', label: '创建定期探查', icon: Clock, hot: true },
   { key: 'results', label: '探查结果', icon: Document },
   { key: 'dynamic', label: '动态探查', icon: DataLine, hot: true },
+  { key: 'compare', label: '数据对比', icon: CopyDocument, path: '/compare/create' },
+  { key: 'datasource', label: '数据源管理', icon: Coin, path: '/datasource' },
   { key: 'users', label: '用户管理', icon: User, path: '/users' },
 ]
 
-// 根据当前路由设置激活的菜单项
+// 根据当前路由设置激活的菜单项（/compare 与 /datasource 前缀统一高亮对应菜单）
 watch(() => route.path, (newPath) => {
+  if (newPath.startsWith('/compare')) {
+    activeKey.value = 'compare'
+    return
+  }
+  if (newPath.startsWith('/datasource')) {
+    activeKey.value = 'datasource'
+    return
+  }
   const item = menuItems.find(item => item.path === newPath)
   if (item) {
     activeKey.value = item.key

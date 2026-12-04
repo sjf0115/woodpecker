@@ -17,8 +17,11 @@
 
     <properties>
         <frontend-maven-plugin.version>1.12.1</frontend-maven-plugin.version>
-        <node.version>v18.17.0</node.version>
-        <npm.version>9.6.7</npm.version>
+        <!-- Vite 7 / vue-tsc 3 要求 Node >= 20.19，故升级内置 node 版本；
+             使用 npmmirror 国内镜像加速 node 下载（默认 nodejs.org 过慢）。
+             不单独指定 npmVersion，直接复用 node 自带的 npm，避免二次下载。 -->
+        <node.version>v20.19.0</node.version>
+        <node.download.root>https://cdn.npmmirror.com/binaries/node/</node.download.root>
     </properties>
 
     <build>
@@ -29,7 +32,7 @@
                 <version>${frontend-maven-plugin.version}</version>
                 <configuration>
                     <nodeVersion>${node.version}</nodeVersion>
-                    <npmVersion>${npm.version}</npmVersion>
+                    <nodeDownloadRoot>${node.download.root}</nodeDownloadRoot>
                     <workingDirectory>.</workingDirectory>
                 </configuration>
                 <executions>
