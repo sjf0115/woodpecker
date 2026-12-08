@@ -1,0 +1,4 @@
+email=com.woodpecker.notification.plugins.email.EmailSlasHandlerPlugin
+dingtalk=com.woodpecker.notification.plugins.dingtalk.DingTalkSlasHandlerPlugin
+lark=com.woodpecker.notification.plugins.lark.LarkSlasHandlerPlugin
+wecombot=com.woodpecker.notification.plugins.wecombot.WecomBotSlasHandlerPlugin

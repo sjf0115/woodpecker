@@ -29,16 +29,16 @@ public class CommonPropertyUtils {
     public static final Integer SERVER_PORT_DEFAULT = 5600;
 
     public static final String FAILOVER_KEY = "registry.failover.key";
-    public static final String FAILOVER_KEY_DEFAULT = "/datavines/failover";
+    public static final String FAILOVER_KEY_DEFAULT = "/woodpecker/failover";
 
     public static final String JOB_EXECUTION_LOCK_KEY = "registry.job.execution.lock.key";
-    public static final String JOB_EXECUTION_LOCK_KEY_DEFAULT = "/datavines/job/execution/lock";
+    public static final String JOB_EXECUTION_LOCK_KEY_DEFAULT = "/woodpecker/job/execution/lock";
 
     public static final String CATALOG_METADATA_TASK_LOCK_KEY = "registry.catalog.metadata.task.lock.key";
-    public static final String CATALOG_METADATA_TASK_LOCK_KEY_DEFAULT = "/datavines/catalog/fetch/lock";
+    public static final String CATALOG_METADATA_TASK_LOCK_KEY_DEFAULT = "/woodpecker/catalog/fetch/lock";
 
     public static final String SERVERS_KEY = "registry.servers.key";
-    public static final String SERVERS_KEY_DEFAULT = "/datavines/servers";
+    public static final String SERVERS_KEY_DEFAULT = "/woodpecker/servers";
 
     public static final String REGISTRY_TYPE = "registry.type";
     public static final String REGISTRY_TYPE_DEFAULT = "default";
@@ -47,16 +47,16 @@ public class CommonPropertyUtils {
     public static final String REGISTRY_ZOOKEEPER_SERVER_LIST_DEFAULT = "localhost:2181";
 
     public static final String LOCAL_TMP_WORKDIR = "local.tmp.workdir";
-    public static final String LOCAL_TMP_WORKDIR_DEFAULT = "/tmp/datavines";
+    public static final String LOCAL_TMP_WORKDIR_DEFAULT = "/tmp/woodpecker";
 
     public static final String LOCAL_DATA_DIR = "local.data.dir";
-    public static final String LOCAL_DATA_DIR_DEFAULT = "/tmp/datavines/data";
+    public static final String LOCAL_DATA_DIR_DEFAULT = "/tmp/woodpecker/data";
 
     public static final String ERROR_DATA_DIR = "error.data.dir";
-    public static final String ERROR_DATA_DIR_DEFAULT = "/tmp/datavines/error-data";
+    public static final String ERROR_DATA_DIR_DEFAULT = "/tmp/woodpecker/error-data";
 
     public static final String VALIDATE_RESULT_DATA_DIR = "validate.result.data.dir";
-    public static final String VALIDATE_RESULT_DATA_DIR_DEFAULT = "/tmp/datavines/validate-result-data";
+    public static final String VALIDATE_RESULT_DATA_DIR_DEFAULT = "/tmp/woodpecker/validate-result-data";
 
     public static final String LINE_SEPARATOR = "line.separator";
     public static final String LINE_SEPARATOR_DEFAULT = "\r\n";
@@ -70,8 +70,8 @@ public class CommonPropertyUtils {
     public static final String FILE_MAX_LENGTH = "file.max.length";
     public static final Long FILE_MAX_LENGTH_DEFAULT = 10 * 1024 * 1024L;
 
-    public static final String DATAVINES_FQDN = "datavines.fqdn";
-    public static final String DATAVINES_FQDN_DEFAULT = "http://127.0.0.1:5600";
+    public static final String WOODPECKER_FQDN = "woodpecker.fqdn";
+    public static final String WOODPECKER_FQDN_DEFAULT = "http://127.0.0.1:5600";
 
     public static final String PROFILE_EXECUTE_ENGINE_SPARK_USER = "profile.execute.engine.spark.user";
     public static final String PROFILE_EXECUTE_ENGINE_SPARK_USER_DEFAULT = "ods";

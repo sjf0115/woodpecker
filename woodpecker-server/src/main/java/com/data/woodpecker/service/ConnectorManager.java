@@ -3,20 +3,23 @@ package com.data.woodpecker.service;
 import com.data.woodpecker.entity.DataSource;
 import com.data.woodpecker.mapper.DataSourceMapper;
 import com.woodpecker.connector.api.ConnectorFactory;
+import com.woodpecker.engine.api.ConnectorProvider;
+import com.woodpecker.engine.api.entity.ConnectorCapability;
 import com.woodpecker.spi.PluginLoader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * Connector 管理器（config-JSON 模型）：
+ * Connector 管理器（config-JSON 模型），同时作为引擎层 ConnectorProvider 的实现：
  * 1. 通过 SPI PluginLoader 按数据源类型（hive/mysql/clickhouse 等）加载 ConnectorFactory；
- * 2. 数据源 config 字段即 Connector 所需的 dataSourceParam JSON，直接返回。
+ * 2. 数据源 config 字段即 Connector 所需的 dataSourceParam JSON，直接返回；
+ * 3. getCapability 组装单个数据源的执行能力（类型/连接参数/Dialect/Executor）供对比引擎使用。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ConnectorManager {
+public class ConnectorManager implements ConnectorProvider {
 
     private final DataSourceMapper dataSourceMapper;
 
@@ -56,5 +59,21 @@ public class ConnectorManager {
      */
     public String buildDataSourceParam(String datasourceId) {
         return getDataSource(datasourceId).getConfig();
+    }
+
+    /**
+     * 引擎层 ConnectorProvider 实现：按数据源业务ID组装执行能力，
+     * 引擎据此用该数据源方言组装 SQL 并路由给对应 Executor 执行。
+     */
+    @Override
+    public ConnectorCapability getCapability(String datasourceId) {
+        DataSource dataSource = getDataSource(datasourceId);
+        ConnectorFactory factory = getConnectorFactory(dataSource.getDatasourceType());
+        return ConnectorCapability.builder()
+                .type(dataSource.getDatasourceType())
+                .dataSourceParam(dataSource.getConfig())
+                .dialect(factory.getDialect())
+                .executor(factory.getExecutor())
+                .build();
     }
 }

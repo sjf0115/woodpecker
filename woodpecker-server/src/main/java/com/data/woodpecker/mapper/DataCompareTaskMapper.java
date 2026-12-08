@@ -8,13 +8,13 @@ import java.util.List;
 @Mapper
 public interface DataCompareTaskMapper {
 
-    @Insert("INSERT INTO data_compare_task (name, mode, config_json, status, creator) " +
-            "VALUES (#{name}, #{mode}, #{configJson}, #{status}, #{creator})")
+    @Insert("INSERT INTO data_compare_task (workspace_id, name, mode, config_json, status, creator) " +
+            "VALUES (#{workspaceId}, #{name}, #{mode}, #{configJson}, #{status}, #{creator})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(DataCompareTask task);
 
-    @Select("SELECT * FROM data_compare_task ORDER BY created_at DESC")
-    List<DataCompareTask> findAll();
+    @Select("SELECT * FROM data_compare_task WHERE workspace_id = #{workspaceId} ORDER BY created_at DESC")
+    List<DataCompareTask> findAll(@Param("workspaceId") Long workspaceId);
 
     @Select("SELECT * FROM data_compare_task WHERE id = #{id}")
     DataCompareTask findById(@Param("id") Long id);

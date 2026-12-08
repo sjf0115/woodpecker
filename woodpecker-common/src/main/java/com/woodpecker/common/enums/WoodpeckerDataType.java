@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-public enum DataVinesDataType {
+public enum WoodpeckerDataType {
 
     /**
      * String Data Type
@@ -97,7 +97,7 @@ public enum DataVinesDataType {
 
     public abstract String getName();
 
-    public static DataVinesDataType getType(String type) {
+    public static WoodpeckerDataType getType(String type) {
         if (StringUtils.isEmpty(type)) {
             return null;
         }

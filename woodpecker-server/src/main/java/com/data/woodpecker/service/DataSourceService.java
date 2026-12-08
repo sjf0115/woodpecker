@@ -4,7 +4,9 @@ import com.data.woodpecker.converter.DataSourceConverter;
 import com.data.woodpecker.dto.DataSourceDTO;
 import com.data.woodpecker.dto.DataSourceRequest;
 import com.data.woodpecker.entity.DataSource;
+import com.data.woodpecker.entity.User;
 import com.data.woodpecker.mapper.DataSourceMapper;
+import com.data.woodpecker.utils.ContextHolder;
 import com.data.woodpecker.vo.Item;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -14,7 +16,7 @@ import com.woodpecker.common.datasource.jdbc.entity.TableInfo;
 import com.woodpecker.common.enums.ModelType;
 import com.woodpecker.common.enums.SourceType;
 import com.woodpecker.common.enums.Status;
-import com.woodpecker.common.exception.DataVinesException;
+import com.woodpecker.common.exception.WoodpeckerException;
 import com.woodpecker.common.param.ConnectorResponse;
 import com.woodpecker.common.param.GetColumnsRequestParam;
 import com.woodpecker.common.param.GetDatabasesRequestParam;
@@ -68,6 +70,7 @@ public class DataSourceService {
      * 根据查询条件获取数据源列表
      */
     public List<DataSourceDTO> getList(DataSource dataSource) {
+        dataSource.setWorkspaceId(ContextHolder.getWorkspaceId());
         List<DataSource> dataSources = dataSourceMapper.selectByParams(dataSource);
         log.info("根据查询条件获取 {} 个数据源", dataSources == null ? 0 : dataSources.size());
         return DataSourceConverter.do2dtoList(dataSources);
@@ -79,7 +82,7 @@ public class DataSourceService {
     public DataSourceDTO getDetail(String dataSourceId) {
         DataSource dataSource = dataSourceMapper.selectByDatasourceId(dataSourceId);
         if (dataSource == null) {
-            throw new DataVinesException("数据源不存在");
+            throw new WoodpeckerException("数据源不存在");
         }
         return DataSourceConverter.do2dto(dataSource);
     }
@@ -89,28 +92,31 @@ public class DataSourceService {
      */
     public DataSourceDTO create(DataSourceRequest request) {
         if (StringUtils.isBlank(request.getDatasourceName())) {
-            throw new DataVinesException("数据源名称不能为空");
+            throw new WoodpeckerException("数据源名称不能为空");
         }
         if (StringUtils.isBlank(request.getDatasourceType())) {
-            throw new DataVinesException("数据源类型不能为空");
+            throw new WoodpeckerException("数据源类型不能为空");
         }
-        List<DataSource> existing = dataSourceMapper.selectByDatasourceName(request.getDatasourceName());
+        Long workspaceId = ContextHolder.getWorkspaceId();
+        List<DataSource> existing = dataSourceMapper.selectByDatasourceName(request.getDatasourceName(), workspaceId);
         if (existing != null && !existing.isEmpty()) {
-            throw new DataVinesException("数据源已经存在，不允许重复添加");
+            throw new WoodpeckerException("数据源已经存在，不允许重复添加");
         }
         String datasourceId = IDGenerator.getInstance().generate(ModelType.DATASOURCE);
         if (dataSourceMapper.selectByDatasourceId(datasourceId) != null) {
             log.error("数据源ID [{}] 已经存在，不允许重复创建", datasourceId);
-            throw new DataVinesException("数据源ID已经存在，不允许重复添加");
+            throw new WoodpeckerException("数据源ID已经存在，不允许重复添加");
         }
 
+        String currentUser = currentUsername();
         DataSource dataSource = DataSourceConverter.request2do(request);
+        dataSource.setWorkspaceId(workspaceId);
         dataSource.setDatasourceId(datasourceId);
         dataSource.setStatus(Status.ENABLE.getCode());
         dataSource.setSourceType(SourceType.CUSTOM.getCode());
-        dataSource.setOwner(StringUtils.isNotBlank(request.getOwner()) ? request.getOwner() : DEFAULT_USER);
-        dataSource.setCreator(DEFAULT_USER);
-        dataSource.setModifier(DEFAULT_USER);
+        dataSource.setOwner(StringUtils.isNotBlank(request.getOwner()) ? request.getOwner() : currentUser);
+        dataSource.setCreator(currentUser);
+        dataSource.setModifier(currentUser);
 
         dataSourceMapper.insertSelective(dataSource);
         log.info("创建数据源成功：{}", JSONUtils.toJsonString(dataSource));
@@ -122,21 +128,21 @@ public class DataSourceService {
      */
     public int update(String datasourceId, DataSourceRequest request) {
         if (StringUtils.isBlank(request.getDatasourceName())) {
-            throw new DataVinesException("数据源名称不能为空");
+            throw new WoodpeckerException("数据源名称不能为空");
         }
         DataSource existing = dataSourceMapper.selectByDatasourceId(datasourceId);
         if (existing == null) {
-            throw new DataVinesException("数据源不存在");
+            throw new WoodpeckerException("数据源不存在");
         }
         if (!Objects.equals(request.getDatasourceName(), existing.getDatasourceName())) {
-            List<DataSource> dup = dataSourceMapper.selectByDatasourceName(request.getDatasourceName());
+            List<DataSource> dup = dataSourceMapper.selectByDatasourceName(request.getDatasourceName(), ContextHolder.getWorkspaceId());
             if (dup != null && !dup.isEmpty()) {
-                throw new DataVinesException("数据源名称已存在");
+                throw new WoodpeckerException("数据源名称已存在");
             }
         }
         DataSource dataSource = DataSourceConverter.request2do(request);
         dataSource.setDatasourceId(datasourceId);
-        dataSource.setModifier(DEFAULT_USER);
+        dataSource.setModifier(currentUsername());
         return dataSourceMapper.updateByDataSourceIdSelective(dataSource);
     }
 
@@ -147,7 +153,7 @@ public class DataSourceService {
         DataSource dataSource = new DataSource();
         dataSource.setDatasourceId(datasourceId);
         dataSource.setStatus(status);
-        dataSource.setModifier(DEFAULT_USER);
+        dataSource.setModifier(currentUsername());
         return dataSourceMapper.updateByDataSourceIdSelective(dataSource);
     }
 
@@ -157,10 +163,10 @@ public class DataSourceService {
     public int delete(String dataSourceId) {
         DataSource dataSource = dataSourceMapper.selectByDatasourceId(dataSourceId);
         if (dataSource == null) {
-            throw new DataVinesException("数据源不存在");
+            throw new WoodpeckerException("数据源不存在");
         }
         if (Objects.equals(dataSource.getSourceType(), SourceType.BUILT_IN.getCode())) {
-            throw new DataVinesException("内置数据源不允许删除");
+            throw new WoodpeckerException("内置数据源不允许删除");
         }
         return dataSourceMapper.deleteByDatasourceId(dataSourceId);
     }
@@ -208,7 +214,7 @@ public class DataSourceService {
             return databases;
         } catch (SQLException e) {
             log.error("获取数据库失败: {}", dataSource.getDatasourceName(), e);
-            throw new DataVinesException("获取数据库失败: " + e.getMessage());
+            throw new WoodpeckerException("获取数据库失败: " + e.getMessage());
         }
     }
 
@@ -231,7 +237,7 @@ public class DataSourceService {
             return tables;
         } catch (SQLException e) {
             log.error("获取数据源 {} 下指定数据库 {} 数据表列表失败", dataSource.getDatasourceName(), database, e);
-            throw new DataVinesException("获取数据表列表失败: " + e.getMessage());
+            throw new WoodpeckerException("获取数据表列表失败: " + e.getMessage());
         }
     }
 
@@ -254,7 +260,7 @@ public class DataSourceService {
             return columnInfo;
         } catch (SQLException e) {
             log.error("获取数据源 {} 下指定数据库 {} 特定表 {} 的数据列失败", dataSource.getDatasourceName(), database, table, e);
-            throw new DataVinesException("获取数据表列失败: " + e.getMessage());
+            throw new WoodpeckerException("获取数据表列失败: " + e.getMessage());
         }
     }
 
@@ -287,10 +293,19 @@ public class DataSourceService {
 
     private void checkResponse(ConnectorResponse response, String errorMessage) {
         if (response == null) {
-            throw new DataVinesException(errorMessage + ": 连接器无响应");
+            throw new WoodpeckerException(errorMessage + ": 连接器无响应");
         }
         if (ConnectorResponse.Status.ERROR == response.getStatus()) {
-            throw new DataVinesException(errorMessage + ": " + response.getErrorMsg());
+            throw new WoodpeckerException(errorMessage + ": " + response.getErrorMsg());
         }
+    }
+
+    /** 当前登录用户名（userId），未登录回退默认用户 */
+    private String currentUsername() {
+        User user = ContextHolder.getUser();
+        if (user != null && StringUtils.isNotBlank(user.getUserId())) {
+            return user.getUserId();
+        }
+        return DEFAULT_USER;
     }
 }

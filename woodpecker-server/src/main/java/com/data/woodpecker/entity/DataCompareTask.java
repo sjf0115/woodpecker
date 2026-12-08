@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 @Data
 public class DataCompareTask {
     private Long id;
+    private Long workspaceId;
     private String name;
     /** 对比模式: TABLE-表模式 / SQL-SQL模式 */
     private String mode;

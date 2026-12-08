@@ -18,8 +18,11 @@ public interface DataCompareExecutionMapper {
     @Select("SELECT * FROM data_compare_execution WHERE task_id = #{taskId} ORDER BY created_at DESC")
     List<DataCompareExecution> findByTaskId(@Param("taskId") Long taskId);
 
-    @Select("SELECT * FROM data_compare_execution ORDER BY created_at DESC LIMIT #{limit}")
-    List<DataCompareExecution> findLatest(@Param("limit") int limit);
+    @Select("SELECT e.* FROM data_compare_execution e " +
+            "INNER JOIN data_compare_task t ON e.task_id = t.id " +
+            "WHERE t.workspace_id = #{workspaceId} " +
+            "ORDER BY e.created_at DESC LIMIT #{limit}")
+    List<DataCompareExecution> findLatest(@Param("workspaceId") Long workspaceId, @Param("limit") int limit);
 
     @Update("UPDATE data_compare_execution SET status = #{status}, started_at = #{startedAt} WHERE id = #{id}")
     int updateStart(@Param("id") Long id, @Param("status") String status,

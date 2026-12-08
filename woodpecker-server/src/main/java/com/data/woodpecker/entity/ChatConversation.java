@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 @Data
 public class ChatConversation {
     private Long id;
+    private Long workspaceId;
     private String conversationId;
     private String title;
     private String userId;

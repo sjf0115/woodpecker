@@ -1,6 +1,6 @@
 package com.woodpecker.common.utils;
 
-import com.woodpecker.common.exception.DataVinesException;
+import com.woodpecker.common.exception.WoodpeckerException;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
@@ -37,7 +37,7 @@ public class CryptionUtils {
 
     private static byte[] hexStringToBytes(String hexString) {
         if (hexString.length() % 2 != 0) {
-            throw new DataVinesException("string length not valid");
+            throw new WoodpeckerException("string length not valid");
         }
 
         int length = hexString.length() / 2;

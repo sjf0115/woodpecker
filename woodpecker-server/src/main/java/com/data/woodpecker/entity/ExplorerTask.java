@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 @Data
 public class ExplorerTask {
     private Long id;
+    private Long workspaceId;
     private String taskName;
     private String dataSourceId;
     private String databaseName;

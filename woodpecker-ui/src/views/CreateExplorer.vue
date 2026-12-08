@@ -129,8 +129,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ArrowRight, Warning } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-
-const API_BASE = 'http://localhost:8080/api'
+import { API_BASE, authHeaders } from '@/utils/request'
 
 // 数据列表
 const dataSourceTypes = ref<any[]>([])
@@ -157,7 +156,7 @@ const advancedForm = reactive({
 // 获取数据源类型
 const fetchDataSourceTypes = async () => {
   try {
-    const res = await fetch(`${API_BASE}/datasource/type/list`)
+    const res = await fetch(`${API_BASE}/datasource/type/list`, { headers: authHeaders() })
     const result = await res.json()
     if (result.code === 200) {
       dataSourceTypes.value = result.data
@@ -176,7 +175,7 @@ const fetchDataSources = async (typeCode: string) => {
   try {
     const res = await fetch(`${API_BASE}/datasource/list`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ datasourceType: typeCode }),
     })
     const result = await res.json()
@@ -196,7 +195,7 @@ const fetchDataSources = async (typeCode: string) => {
 // 获取数据库
 const fetchDatabases = async (dataSourceId: string) => {
   try {
-    const res = await fetch(`${API_BASE}/datasource/${dataSourceId}/databases`)
+    const res = await fetch(`${API_BASE}/datasource/${dataSourceId}/databases`, { headers: authHeaders() })
     const result = await res.json()
     if (result.code === 200) {
       databases.value = result.data
@@ -212,7 +211,7 @@ const fetchDatabases = async (dataSourceId: string) => {
 // 获取表（实时元数据：数据源ID + 库名，路径参数）
 const fetchTables = async (database: string) => {
   try {
-    const res = await fetch(`${API_BASE}/datasource/${form.dataSource}/${encodeURIComponent(database)}/tables`)
+    const res = await fetch(`${API_BASE}/datasource/${form.dataSource}/${encodeURIComponent(database)}/tables`, { headers: authHeaders() })
     const result = await res.json()
     if (result.code === 200) {
       tables.value = result.data
@@ -247,7 +246,7 @@ const submitForm = async () => {
   try {
     const res = await fetch(`${API_BASE}/task/create`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({
         dataSourceId: form.dataSource,
         databaseName: form.database,

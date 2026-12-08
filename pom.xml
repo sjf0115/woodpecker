@@ -16,8 +16,11 @@
     <modules>
         <module>woodpecker-common</module>
         <module>woodpecker-spi</module>
+        <module>woodpecker-core</module>
+        <module>woodpecker-notification</module>
         <module>woodpecker-server</module>
         <module>woodpecker-connector</module>
+        <module>woodpecker-engine</module>
         <module>woodpecker-ui</module>
     </modules>
 

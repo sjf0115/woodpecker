@@ -2,7 +2,7 @@ package com.woodpecker.common.utils;
 
 import com.woodpecker.common.config.Config;
 import com.woodpecker.common.datasource.jdbc.JdbcDataSourceManager;
-import com.woodpecker.common.exception.DataVinesException;
+import com.woodpecker.common.exception.WoodpeckerException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,17 +15,17 @@ import java.util.Properties;
 
 public class ConnectionUtils {
 
-    public static Connection getConnection(Config config) throws DataVinesException {
+    public static Connection getConnection(Config config) throws WoodpeckerException {
         Logger logger = LoggerFactory.getLogger(ConnectionUtils.class);
         return getConnection(config, logger);
     }
 
-    public static Connection getConnection(Map<String,Object> configMap) throws DataVinesException {
+    public static Connection getConnection(Map<String,Object> configMap) throws WoodpeckerException {
         Logger logger = LoggerFactory.getLogger(ConnectionUtils.class);
         return getConnection(configMap, logger);
     }
 
-    public static Connection getConnection(Config config, Logger logger) throws DataVinesException {
+    public static Connection getConnection(Config config, Logger logger) throws WoodpeckerException {
         return getConnection(config.configMap(), logger);
     }
 
@@ -34,7 +34,7 @@ public class ConnectionUtils {
         return getConnection(properties, logger);
     }
 
-    public static Connection getConnection(Map<String,Object> configMap, Logger logger) throws DataVinesException {
+    public static Connection getConnection(Map<String,Object> configMap, Logger logger) throws WoodpeckerException {
         try {
             DataSource dataSource = JdbcDataSourceManager.getInstance().getDataSource(configMap);
             if (dataSource != null) {
@@ -43,15 +43,15 @@ public class ConnectionUtils {
                 return connection;
             } else {
                 logger.error("get datasource error");
-                throw new DataVinesException("can not get datasource");
+                throw new WoodpeckerException("can not get datasource");
             }
         } catch (SQLException exception) {
             logger.error("get connection error :", exception);
-            throw new DataVinesException(exception);
+            throw new WoodpeckerException(exception);
         }
     }
 
-    public static Connection getConnection(Properties properties,Logger logger) throws DataVinesException {
+    public static Connection getConnection(Properties properties,Logger logger) throws WoodpeckerException {
         try {
             DataSource dataSource = JdbcDataSourceManager.getInstance().getDataSource(properties);
             if (dataSource != null) {
@@ -60,11 +60,11 @@ public class ConnectionUtils {
                 return connection;
             } else {
                 logger.error("get datasource error");
-                throw new DataVinesException("can not get datasource");
+                throw new WoodpeckerException("can not get datasource");
             }
         } catch (SQLException exception) {
             logger.error("get connection error :", exception);
-            throw new DataVinesException(exception);
+            throw new WoodpeckerException(exception);
         }
     }
 }

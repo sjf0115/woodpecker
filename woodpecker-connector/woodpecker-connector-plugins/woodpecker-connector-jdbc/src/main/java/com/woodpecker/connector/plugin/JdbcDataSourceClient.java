@@ -2,7 +2,7 @@ package com.woodpecker.connector.plugin;
 
 import com.woodpecker.common.datasource.jdbc.BaseJdbcDataSourceInfo;
 import com.woodpecker.common.datasource.jdbc.JdbcDataSourceManager;
-import com.woodpecker.common.exception.DataVinesException;
+import com.woodpecker.common.exception.WoodpeckerException;
 import com.woodpecker.connector.api.DataSourceClient;
 import org.slf4j.Logger;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,7 +41,7 @@ public class JdbcDataSourceClient implements DataSourceClient {
     }
 
     @Override
-    public Connection getConnection(Map<String,Object> configMap, Logger logger) throws DataVinesException {
+    public Connection getConnection(Map<String,Object> configMap, Logger logger) throws WoodpeckerException {
         try {
             DataSource dataSource = getDataSource(configMap);
             if (dataSource != null) {
@@ -50,11 +50,11 @@ public class JdbcDataSourceClient implements DataSourceClient {
                 return connection;
             } else {
                 logger.error("get datasource error");
-                throw new DataVinesException("can not get datasource");
+                throw new WoodpeckerException("can not get datasource");
             }
         } catch (SQLException exception) {
             logger.error("get connection error :", exception);
-            throw new DataVinesException(exception);
+            throw new WoodpeckerException(exception);
         }
     }
 

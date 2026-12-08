@@ -17,6 +17,8 @@ import java.util.Date;
 @AllArgsConstructor
 public class DataSource {
     private Long id;
+    // 所属工作空间ID（租户隔离）
+    private Long workspaceId;
     // 数据源状态 1-启用,2-停用
     private Integer status;
     // 数据源业务ID

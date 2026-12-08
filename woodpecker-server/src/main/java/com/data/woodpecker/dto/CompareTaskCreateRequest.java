@@ -1,5 +1,6 @@
 package com.data.woodpecker.dto;
 
+import com.woodpecker.engine.api.entity.CompareScriptConfig;
 import lombok.Data;
 
 /**

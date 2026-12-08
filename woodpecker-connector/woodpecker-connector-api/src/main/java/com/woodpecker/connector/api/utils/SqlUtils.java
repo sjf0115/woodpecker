@@ -1,6 +1,6 @@
 package com.woodpecker.connector.api.utils;
 
-import com.woodpecker.common.exception.DataVinesException;
+import com.woodpecker.common.exception.WoodpeckerException;
 import com.woodpecker.common.utils.StringUtils;
 import com.woodpecker.connector.api.entity.QueryColumn;
 import com.woodpecker.connector.api.entity.ResultList;
@@ -199,7 +199,7 @@ public class SqlUtils {
             // 解析 SQL 查询语句
             tables = new ArrayList<>(TablesNamesFinder.findTables(sql));
         } catch (Exception e) {
-            throw new DataVinesException("extract tables from select error", e);
+            throw new WoodpeckerException("extract tables from select error", e);
         }
         return tables;
     }

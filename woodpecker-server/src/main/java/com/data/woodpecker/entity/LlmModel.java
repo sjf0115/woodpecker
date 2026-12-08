@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 @Data
 public class LlmModel {
     private Long id;
+    private Long workspaceId;
     private String name;
     private String modelId;
     private String provider;

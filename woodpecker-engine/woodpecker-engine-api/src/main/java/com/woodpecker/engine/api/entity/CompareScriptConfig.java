@@ -1,4 +1,4 @@
-package com.data.woodpecker.dto;
+package com.woodpecker.engine.api.entity;
 
 import lombok.Data;
 
@@ -7,6 +7,8 @@ import java.util.List;
 /**
  * 数据对比配置（即脚本模式 JSON 结构，UI 模式与脚本模式共用同一提交模型）。
  * 字段命名保持与脚本 JSON 一致（下划线风格），保证前后端 JSON 双向兼容。
+ *
+ * 原位于 server 层 com.data.woodpecker.dto，作为引擎输入模型迁移至 engine-api。
  */
 @Data
 public class CompareScriptConfig {
@@ -65,6 +67,7 @@ public class CompareScriptConfig {
         private Boolean overview_diff_report_output = true;
         /** 是否输出 Diff 明细（额外消耗计算资源，默认开启） */
         private Boolean detail_diff_report_output = true;
+        /** 是否在执行完成/失败/超阈值时触发工作空间通知（Task12 由 CompareEngine 读取） */
+        private Boolean notification_enabled = false;
     }
 }
-

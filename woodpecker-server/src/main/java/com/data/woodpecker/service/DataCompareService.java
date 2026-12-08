@@ -1,17 +1,19 @@
 package com.data.woodpecker.service;
 
-import com.data.woodpecker.dto.CompareScriptConfig;
-import com.data.woodpecker.dto.CompareScriptConfig.CompareSetting;
-import com.data.woodpecker.dto.CompareScriptConfig.CompareSide;
 import com.data.woodpecker.dto.CompareTaskCreateRequest;
 import com.data.woodpecker.entity.DataCompareExecution;
 import com.data.woodpecker.entity.DataCompareFieldResult;
 import com.data.woodpecker.entity.DataCompareTask;
+import com.data.woodpecker.entity.User;
 import com.data.woodpecker.mapper.DataCompareExecutionMapper;
 import com.data.woodpecker.mapper.DataCompareFieldResultMapper;
 import com.data.woodpecker.mapper.DataCompareTaskMapper;
+import com.data.woodpecker.utils.ContextHolder;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import com.woodpecker.engine.api.entity.CompareScriptConfig;
+import com.woodpecker.engine.api.entity.CompareScriptConfig.CompareSetting;
+import com.woodpecker.engine.api.entity.CompareScriptConfig.CompareSide;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -58,18 +60,19 @@ public class DataCompareService {
         config.getTarget().setModel(model);
 
         DataCompareTask task = new DataCompareTask();
+        task.setWorkspaceId(ContextHolder.getWorkspaceId());
         task.setName(request.getName().trim());
         task.setMode(model.toUpperCase());
         task.setConfigJson(gson.toJson(config));
         task.setStatus("CREATED");
-        task.setCreator(StringUtils.isBlank(request.getCreator()) ? "system" : request.getCreator());
+        task.setCreator(StringUtils.isBlank(request.getCreator()) ? currentUsername() : request.getCreator());
         taskMapper.insert(task);
         log.info("创建数据对比任务成功, id: {}, name: {}", task.getId(), task.getName());
         return task;
     }
 
     public List<DataCompareTask> listTasks() {
-        return taskMapper.findAll();
+        return taskMapper.findAll(ContextHolder.getWorkspaceId());
     }
 
     public DataCompareTask getTask(Long id) {
@@ -139,7 +142,7 @@ public class DataCompareService {
         if (taskId != null) {
             return executionMapper.findByTaskId(taskId);
         }
-        return executionMapper.findLatest(50);
+        return executionMapper.findLatest(ContextHolder.getWorkspaceId(), 50);
     }
 
     /**
@@ -295,5 +298,11 @@ public class DataCompareService {
 
     private int sizeOf(List<String> list) {
         return list == null ? 0 : list.size();
+    }
+
+    /** 当前登录用户名（userId），未登录回退 system */
+    private String currentUsername() {
+        User user = ContextHolder.getUser();
+        return (user != null && StringUtils.isNotBlank(user.getUserId())) ? user.getUserId() : "system";
     }
 }

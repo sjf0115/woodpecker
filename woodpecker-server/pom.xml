@@ -23,6 +23,27 @@
     </properties>
     
     <dependencies>
+        <!-- Woodpecker Core: 认证与多租户基础设施(JWT/ResultMap/Status/异常/Token续期AOP) -->
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Woodpecker Notification: 通知能力(email/dingtalk/lark/wecombot 插件 + NotificationManager) -->
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-notification</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- BCrypt: server 直接使用(UserService 登录/注册密码校验)，显式声明 -->
+        <dependency>
+            <groupId>org.mindrot</groupId>
+            <artifactId>jbcrypt</artifactId>
+            <version>0.4</version>
+        </dependency>
+
         <!-- Woodpecker Connector Plugins (Hive/MySQL，传递引入 connector-api/common/spi) -->
         <dependency>
             <groupId>com.woodpecker</groupId>
@@ -91,6 +112,18 @@
         <dependency>
             <groupId>com.woodpecker</groupId>
             <artifactId>woodpecker-connector-clickhouse</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Woodpecker Engine（对比执行引擎：api SPI + jdbc 同源下推实现） -->
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-engine-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-engine-plugins-jdbc</artifactId>
             <version>${project.version}</version>
         </dependency>
 

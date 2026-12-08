@@ -23,7 +23,7 @@ import java.util.List;
 
 import com.google.common.base.Preconditions;
 
-public class DataVinesJobConfig implements IConfig {
+public class WoodpeckerJobConfig implements IConfig {
 
     @JsonProperty("name")
     private String name;
@@ -40,9 +40,9 @@ public class DataVinesJobConfig implements IConfig {
     @JsonProperty("sinks")
     private List<SinkConfig> sinkParameters;
 
-    public DataVinesJobConfig(){}
+    public WoodpeckerJobConfig(){}
 
-    public DataVinesJobConfig(String name,
+    public WoodpeckerJobConfig(String name,
                               EnvConfig envConfig,
                               List<SourceConfig> sourceParameters,
                               List<TransformConfig> transformParameters,
@@ -118,7 +118,7 @@ public class DataVinesJobConfig implements IConfig {
 
     @Override
     public String toString() {
-        return "DataVinesConfiguration{" +
+        return "WoodpeckerJobConfig{" +
                 "name='" + name + '\'' +
                 ", envConfig=" + envConfig +
                 ", sourceParameters=" + sourceParameters +

@@ -2,6 +2,9 @@
 -- Woodpecker 数据库表结构（新项目，删除重建，无需数据迁移）
 -- 数据库: data_explorer    字符集: utf8mb4
 -- 说明: 本脚本为唯一权威 DDL，直接 DROP + CREATE。
+--       引入 workspace 多租户体系：
+--         用户(tb_user) -- tb_user_workspace --> 工作空间(tb_workspace)
+--         所有业务表增加 workspace_id 作为租户隔离边界。
 --       数据源采用 config-JSON 模型；库/表/列由 Connector 实时查询，
 --       数据源类型由插件动态提供，故不再需要 data_source_type /
 --       database_info / table_info 三张表。
@@ -15,35 +18,181 @@ DROP TABLE IF EXISTS `data_source_type`;
 DROP TABLE IF EXISTS `database_info`;
 DROP TABLE IF EXISTS `table_info`;
 
+-- ============================================================
+-- 一、多租户与权限域（tb_ 前缀，对齐 tb_user）
+-- ============================================================
+
 -- ------------------------------------------------------------
--- 1. 用户表（登录功能已禁用，保留结构以兼容 UserMapper）
+-- 1. 用户表（升级：新增 email/phone/admin，密码由 MD5 改为 BCrypt）
+--    user_id 为登录名（即 username），user_name 为展示名。
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `tb_user`;
 CREATE TABLE `tb_user` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '自增ID',
     `status` INT NOT NULL DEFAULT 1 COMMENT '状态:1-启用,2-停用',
-    `user_id` VARCHAR(40) NOT NULL COMMENT '用户ID',
-    `user_name` VARCHAR(100) NOT NULL COMMENT '用户名称',
-    `password` VARCHAR(100) NOT NULL COMMENT '密码',
-    `creator` VARCHAR(100) NOT NULL COMMENT '创建者',
-    `modifier` VARCHAR(100) NOT NULL COMMENT '修改者',
+    `user_id` VARCHAR(40) NOT NULL COMMENT '登录名(用户名)',
+    `user_name` VARCHAR(100) NOT NULL COMMENT '用户名称(展示名)',
+    `password` VARCHAR(100) NOT NULL COMMENT '密码(BCrypt)',
+    `email` VARCHAR(100) DEFAULT NULL COMMENT '邮箱',
+    `phone` VARCHAR(30) DEFAULT NULL COMMENT '手机号',
+    `admin` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否超级管理员:1-是,0-否',
+    `creator` VARCHAR(100) DEFAULT NULL COMMENT '创建者',
+    `modifier` VARCHAR(100) DEFAULT NULL COMMENT '修改者',
     `gmt_create` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `gmt_modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_user_id` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户';
 
-INSERT INTO `tb_user` (`user_id`, `user_name`, `password`, `creator`, `modifier`)
-VALUES ('admin', '管理员', MD5('123456'), 'system', 'system');
+-- 初始管理员：user_id=admin，密码=123456（BCrypt），超级管理员
+INSERT INTO `tb_user` (`id`, `status`, `user_id`, `user_name`, `password`, `email`, `phone`, `admin`, `creator`, `modifier`)
+VALUES (1, 1, 'admin', '管理员', '$2a$10$9ZcicUYFl/.knBi9SE53U.Nml8bfNeArxr35HQshxXzimbA6Ipgqq', 'admin@gmail.com', NULL, 1, 'system', 'system');
 
 -- ------------------------------------------------------------
--- 2. 数据源表（config-JSON 模型）
+-- 2. 工作空间表（多租户核心，资源隔离边界）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `tb_workspace`;
+CREATE TABLE `tb_workspace` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `name` VARCHAR(255) NOT NULL COMMENT '工作空间名称',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人用户ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by` BIGINT DEFAULT NULL COMMENT '修改人用户ID',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_workspace_name` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工作空间';
+
+INSERT INTO `tb_workspace` (`id`, `name`, `create_by`, `update_by`) VALUES (1, 'admin''s default', 1, 1);
+
+-- ------------------------------------------------------------
+-- 3. 用户-工作空间关联表（role_id: 1=管理员，其它=普通成员）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `tb_user_workspace`;
+CREATE TABLE `tb_user_workspace` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `user_id` BIGINT NOT NULL COMMENT '用户ID(tb_user.id)',
+    `workspace_id` BIGINT NOT NULL COMMENT '工作空间ID(tb_workspace.id)',
+    `role_id` BIGINT DEFAULT NULL COMMENT '角色:1-管理员',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人用户ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by` BIGINT DEFAULT NULL COMMENT '修改人用户ID',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_uw_user_id` (`user_id`),
+    KEY `idx_uw_workspace_id` (`workspace_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户与工作空间关联';
+
+INSERT INTO `tb_user_workspace` (`id`, `user_id`, `workspace_id`, `role_id`, `create_by`, `update_by`) VALUES (1, 1, 1, 1, 1, 1);
+
+-- ------------------------------------------------------------
+-- 4. 访问令牌表（长期令牌，@CheckTokenExist 校验）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `tb_access_token`;
+CREATE TABLE `tb_access_token` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT NOT NULL COMMENT '工作空间ID',
+    `user_id` BIGINT NOT NULL COMMENT '用户ID',
+    `token` VARCHAR(2048) DEFAULT NULL COMMENT '令牌',
+    `expire_time` DATETIME DEFAULT NULL COMMENT '过期时间',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人用户ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by` BIGINT DEFAULT NULL COMMENT '修改人用户ID',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_token_workspace_id` (`workspace_id`),
+    KEY `idx_token_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='访问令牌';
+
+-- ------------------------------------------------------------
+-- 5. 租户表（Linux 运行用户，按 workspace 隔离）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `tb_tenant`;
+CREATE TABLE `tb_tenant` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `tenant` VARCHAR(255) NOT NULL COMMENT '租户(Linux用户)名',
+    `workspace_id` BIGINT NOT NULL COMMENT '工作空间ID',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人用户ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by` BIGINT DEFAULT NULL COMMENT '修改人用户ID',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_tenant_workspace_id` (`workspace_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='租户';
+
+-- ------------------------------------------------------------
+-- 6. 配置表（workspace_id=-1 表示全局配置）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `tb_config`;
+CREATE TABLE `tb_config` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT NOT NULL DEFAULT -1 COMMENT '工作空间ID(-1为全局)',
+    `var_key` VARCHAR(255) NOT NULL COMMENT '配置键',
+    `var_value` VARCHAR(255) DEFAULT NULL COMMENT '配置值',
+    `is_default` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否默认配置:1-是,0-否',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人用户ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by` BIGINT DEFAULT NULL COMMENT '修改人用户ID',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_config_workspace_id` (`workspace_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='配置';
+
+-- ------------------------------------------------------------
+-- 6.1 通知发送器表（渠道配置，按 workspace 隔离）
+--     type: email/dingtalk/lark/wecombot；config 为渠道参数 JSON
+--     (对应 notification 模块 SlaSenderMessage)
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `tb_notification_sender`;
+CREATE TABLE `tb_notification_sender` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT NOT NULL COMMENT '工作空间ID',
+    `type` VARCHAR(50) NOT NULL COMMENT '渠道类型(email/dingtalk/lark/wecombot)',
+    `name` VARCHAR(255) NOT NULL COMMENT '发送器名称',
+    `config` TEXT COMMENT '发送器配置JSON',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人用户ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by` BIGINT DEFAULT NULL COMMENT '修改人用户ID',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_ns_workspace_id` (`workspace_id`),
+    KEY `idx_ns_type` (`type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知发送器';
+
+-- ------------------------------------------------------------
+-- 6.2 通知接收器表（收件人配置，绑定到某个发送器，按 workspace 隔离）
+--     sender_id 关联 tb_notification_sender.id；type 冗余自发送器；
+--     config 为收件人参数 JSON(对应 notification 模块 SlaConfigMessage)
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `tb_notification_receiver`;
+CREATE TABLE `tb_notification_receiver` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT NOT NULL COMMENT '工作空间ID',
+    `sender_id` BIGINT NOT NULL COMMENT '关联发送器ID(tb_notification_sender.id)',
+    `type` VARCHAR(50) NOT NULL COMMENT '渠道类型(冗余自发送器)',
+    `config` TEXT COMMENT '接收人配置JSON',
+    `create_by` BIGINT DEFAULT NULL COMMENT '创建人用户ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_by` BIGINT DEFAULT NULL COMMENT '修改人用户ID',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_nr_workspace_id` (`workspace_id`),
+    KEY `idx_nr_sender_id` (`sender_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通知接收器';
+
+-- ============================================================
+-- 二、业务域（全部增加 workspace_id 实现租户隔离）
+-- ============================================================
+
+-- ------------------------------------------------------------
+-- 7. 数据源表（config-JSON 模型）
 --    datasource_id 为业务ID(前缀05+雪花)，config 为连接参数 JSON，
 --    直接作为 Connector 的 dataSourceParam 使用。
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `data_source`;
 CREATE TABLE `data_source` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT DEFAULT NULL COMMENT '所属工作空间ID',
     `status` INT NOT NULL DEFAULT 1 COMMENT '状态:1-启用,2-停用',
     `datasource_id` VARCHAR(64) NOT NULL COMMENT '数据源业务ID(05+雪花)',
     `datasource_name` VARCHAR(100) NOT NULL COMMENT '数据源名称',
@@ -58,24 +207,26 @@ CREATE TABLE `data_source` (
     `gmt_modified` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_datasource_id` (`datasource_id`),
+    KEY `idx_ds_workspace_id` (`workspace_id`),
     KEY `idx_datasource_name` (`datasource_name`),
     KEY `idx_datasource_type` (`datasource_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据源';
 
--- 示例数据源：本地 MySQL（指向 data_explorer，用于对比/探索联调）
+-- 示例数据源：本地 MySQL（指向 data_explorer，用于对比/探索联调，归属默认工作空间1）
 INSERT INTO `data_source`
-(`status`, `datasource_id`, `datasource_name`, `datasource_desc`, `datasource_type`, `config`, `source_type`, `owner`, `creator`, `modifier`)
+(`workspace_id`, `status`, `datasource_id`, `datasource_name`, `datasource_desc`, `datasource_type`, `config`, `source_type`, `owner`, `creator`, `modifier`)
 VALUES
-(1, '051000000000000001', '本地MySQL', '本地联调 MySQL 数据源', 'mysql',
+(1, 1, '051000000000000001', '本地MySQL', '本地联调 MySQL 数据源', 'mysql',
  '{"host":"localhost","port":"3306","user":"root","password":"root","database":"data_explorer","properties":"useUnicode=true&characterEncoding=UTF-8&useSSL=false&serverTimezone=Asia/Shanghai&useInformationSchema=true&allowPublicKeyRetrieval=true"}',
  2, 'system', 'system', 'system');
 
 -- ------------------------------------------------------------
--- 3. 探查任务表（data_source_id 改为字符串业务ID）
+-- 8. 探查任务表（data_source_id 改为字符串业务ID）
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `explorer_task`;
 CREATE TABLE `explorer_task` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT DEFAULT NULL COMMENT '所属工作空间ID',
     `task_name` VARCHAR(200) NOT NULL COMMENT '任务名称',
     `data_source_id` VARCHAR(64) NOT NULL COMMENT '数据源业务ID',
     `database_name` VARCHAR(100) NOT NULL DEFAULT '' COMMENT '库名',
@@ -88,15 +239,17 @@ CREATE TABLE `explorer_task` (
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
+    KEY `idx_et_workspace_id` (`workspace_id`),
     KEY `idx_data_source_id` (`data_source_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='探查任务';
 
 -- ------------------------------------------------------------
--- 4. 大模型配置表
+-- 9. 大模型配置表
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `llm_model`;
 CREATE TABLE `llm_model` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT DEFAULT NULL COMMENT '所属工作空间ID',
     `name` VARCHAR(100) NOT NULL COMMENT '模型名称',
     `model_id` VARCHAR(100) NOT NULL COMMENT '模型标识(如gpt-3.5-turbo)',
     `provider` VARCHAR(50) NOT NULL COMMENT '提供商(openai/deepseek等)',
@@ -107,21 +260,23 @@ CREATE TABLE `llm_model` (
     `status` INT DEFAULT 1 COMMENT '1:启用 0:禁用',
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '修改时间',
-    PRIMARY KEY (`id`)
+    PRIMARY KEY (`id`),
+    KEY `idx_llm_workspace_id` (`workspace_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='大模型配置';
 
-INSERT INTO `llm_model` (`name`, `model_id`, `provider`, `description`, `is_default`, `status`) VALUES
-('DeepSeek Chat', 'deepseek-chat', 'deepseek', 'DeepSeek V3 对话模型', TRUE, 1),
-('GPT-3.5 Turbo', 'gpt-3.5-turbo', 'openai', 'OpenAI GPT-3.5 Turbo', FALSE, 1),
-('GPT-4', 'gpt-4', 'openai', 'OpenAI GPT-4', FALSE, 1);
+INSERT INTO `llm_model` (`workspace_id`, `name`, `model_id`, `provider`, `description`, `is_default`, `status`) VALUES
+(1, 'DeepSeek Chat', 'deepseek-chat', 'deepseek', 'DeepSeek V3 对话模型', TRUE, 1),
+(1, 'GPT-3.5 Turbo', 'gpt-3.5-turbo', 'openai', 'OpenAI GPT-3.5 Turbo', FALSE, 1),
+(1, 'GPT-4', 'gpt-4', 'openai', 'OpenAI GPT-4', FALSE, 1);
 
 -- ------------------------------------------------------------
--- 5. 对话会话表
+-- 10. 对话会话表
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `chat_conversation`;
 CREATE TABLE `chat_conversation` (
     `conversation_id` VARCHAR(64) NOT NULL COMMENT '会话唯一标识',
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT DEFAULT NULL COMMENT '所属工作空间ID',
     `title` VARCHAR(200) DEFAULT NULL COMMENT '会话标题',
     `user_id` VARCHAR(40) DEFAULT NULL COMMENT '用户ID',
     `model_id` BIGINT DEFAULT NULL COMMENT '使用的模型ID',
@@ -130,15 +285,17 @@ CREATE TABLE `chat_conversation` (
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_conversation_id` (`conversation_id`),
+    KEY `idx_cc_workspace_id` (`workspace_id`),
     CONSTRAINT `fk_conversation_model` FOREIGN KEY (`model_id`) REFERENCES `llm_model` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='对话会话';
 
 -- ------------------------------------------------------------
--- 6. 消息记录表
+-- 11. 消息记录表
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `chat_message`;
 CREATE TABLE `chat_message` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT DEFAULT NULL COMMENT '所属工作空间ID',
     `conversation_id` VARCHAR(64) NOT NULL COMMENT '所属会话ID',
     `message_id` VARCHAR(64) NOT NULL COMMENT '消息唯一标识',
     `role` VARCHAR(20) NOT NULL COMMENT '角色: user/assistant/system',
@@ -149,15 +306,17 @@ CREATE TABLE `chat_message` (
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_message_id` (`message_id`),
+    KEY `idx_cm_workspace_id` (`workspace_id`),
     CONSTRAINT `fk_message_conversation` FOREIGN KEY (`conversation_id`) REFERENCES `chat_conversation` (`conversation_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息记录';
 
 -- ------------------------------------------------------------
--- 7. 数据对比任务表（config_json 内 datasource_id 为字符串业务ID）
+-- 12. 数据对比任务表（config_json 内 datasource_id 为字符串业务ID）
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `data_compare_task`;
 CREATE TABLE `data_compare_task` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT DEFAULT NULL COMMENT '所属工作空间ID',
     `name` VARCHAR(200) NOT NULL COMMENT '对比任务名称',
     `mode` VARCHAR(20) NOT NULL COMMENT '对比模式: TABLE-表模式 / SQL-SQL模式',
     `config_json` TEXT NOT NULL COMMENT '对比配置JSON(source/target/setting，即脚本模式内容)',
@@ -165,11 +324,12 @@ CREATE TABLE `data_compare_task` (
     `creator` VARCHAR(100) DEFAULT NULL COMMENT '创建人',
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-    PRIMARY KEY (`id`)
+    PRIMARY KEY (`id`),
+    KEY `idx_dct_workspace_id` (`workspace_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据对比任务';
 
 -- ------------------------------------------------------------
--- 8. 数据对比执行记录表
+-- 13. 数据对比执行记录表
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `data_compare_execution`;
 CREATE TABLE `data_compare_execution` (
@@ -188,7 +348,7 @@ CREATE TABLE `data_compare_execution` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据对比执行记录';
 
 -- ------------------------------------------------------------
--- 9. 数据对比字段级结果表
+-- 14. 数据对比字段级结果表
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `data_compare_field_result`;
 CREATE TABLE `data_compare_field_result` (
@@ -207,7 +367,7 @@ CREATE TABLE `data_compare_field_result` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据对比字段级结果';
 
 -- ------------------------------------------------------------
--- 10. 对比联调示例表（A/B 两表，含差异数据，用于端到端验证）
+-- 15. 对比联调示例表（A/B 两表，含差异数据，用于端到端验证）
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `compare_demo_a`;
 CREATE TABLE `compare_demo_a` (

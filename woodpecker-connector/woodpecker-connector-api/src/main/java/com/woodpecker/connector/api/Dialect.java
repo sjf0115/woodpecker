@@ -83,6 +83,21 @@ public interface Dialect {
         return "";
     }
 
+    /**
+     * null-safe 等值比较表达式，默认 <=>（MySQL/Hive 通用）。
+     * 不支持 <=> 的方言（如 ClickHouse）需覆写。
+     */
+    default String nullSafeEqual(String left, String right) {
+        return left + " <=> " + right;
+    }
+
+    /**
+     * 行数限制子句
+     */
+    default String getLimitClause(int limit) {
+        return " LIMIT " + limit;
+    }
+
     default String getTableExistsQuery(String table) {
         return String.format("SELECT 1 FROM %s WHERE 1=0", table);
     }

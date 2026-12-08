@@ -1,24 +1,24 @@
 package com.woodpecker.common.exception;
 
-public class DataVinesException extends RuntimeException {
+public class WoodpeckerException extends RuntimeException {
 
-    public DataVinesException() {
+    public WoodpeckerException() {
         super();
     }
 
-    public DataVinesException(String message) {
+    public WoodpeckerException(String message) {
         super(message);
     }
 
-    public DataVinesException(String message, Throwable cause) {
+    public WoodpeckerException(String message, Throwable cause) {
         super(message, cause);
     }
 
-    public DataVinesException(Throwable cause) {
+    public WoodpeckerException(Throwable cause) {
         super(cause);
     }
 
-    protected DataVinesException(String message, Throwable cause,
+    protected WoodpeckerException(String message, Throwable cause,
                                 boolean enableSuppression,
                                 boolean writableStackTrace) {
         super(message, cause, enableSuppression, writableStackTrace);

@@ -1,7 +1,7 @@
 package com.woodpecker.connector.api;
 
 import com.woodpecker.common.datasource.jdbc.BaseJdbcDataSourceInfo;
-import com.woodpecker.common.exception.DataVinesException;
+import com.woodpecker.common.exception.WoodpeckerException;
 import org.slf4j.Logger;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -23,7 +23,7 @@ public interface DataSourceClient {
 
     Connection getConnection(Map<String,Object> configMap) throws SQLException;
 
-    Connection getConnection(Map<String,Object> configMap, Logger logger) throws DataVinesException;
+    Connection getConnection(Map<String,Object> configMap, Logger logger) throws WoodpeckerException;
 
     Connection getConnection(Properties properties) throws SQLException;
 

@@ -72,13 +72,45 @@
                 <el-icon><User /></el-icon>
                 <span>用户管理</span>
               </el-dropdown-item>
+              <el-dropdown-item @click="router.push('/notification')">
+                <el-icon><Bell /></el-icon>
+                <span>通知配置</span>
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
       </div>
 
       <div class="top-header-right">
-        <!-- 用户信息（登录功能暂未启用，固定展示默认用户） -->
+        <!-- 工作空间切换（多租户） -->
+        <el-dropdown class="workspace-switcher" trigger="click" @command="handleWorkspaceCommand">
+          <span class="workspace-current">
+            <el-icon><FolderOpened /></el-icon>
+            <span class="workspace-name">{{ workspaceStore.currentWorkspaceName }}</span>
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                v-for="space in workspaceStore.spaceList"
+                :key="space.id"
+                :command="space.id"
+              >
+                <span
+                  :style="{ fontWeight: space.id === workspaceStore.currentWorkspaceId ? '600' : '400' }"
+                >
+                  {{ space.name }}
+                </span>
+              </el-dropdown-item>
+              <el-dropdown-item divided command="__manage__">
+                <el-icon><Setting /></el-icon>
+                <span>空间管理</span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+
+        <!-- 用户信息（登录后展示真实用户名，下拉含退出登录） -->
         <el-dropdown>
           <span class="user-info">
             <el-avatar :size="32" :icon="UserFilled" />
@@ -88,6 +120,10 @@
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item>个人中心</el-dropdown-item>
+              <el-dropdown-item divided @click="handleLogout">
+                <el-icon><SwitchButton /></el-icon>
+                <span>退出登录</span>
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -138,12 +174,16 @@
               <el-icon><User /></el-icon>
               <span>用户管理</span>
             </el-menu-item>
+            <el-menu-item index="/notification">
+              <el-icon><Bell /></el-icon>
+              <span>通知配置</span>
+            </el-menu-item>
           </template>
         </el-menu>
       </el-aside>
 
       <el-container>
-        <el-main class="main-content">
+        <el-main :class="['main-content', { 'main-content--bleed': isEditorPage }]">
           <router-view />
         </el-main>
       </el-container>
@@ -152,19 +192,58 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  DataLine, ArrowDown, User, UserFilled, CopyDocument, EditPen, Coin, FolderAdd,
+  DataLine, ArrowDown, User, UserFilled, CopyDocument, EditPen, Coin, FolderAdd, SwitchButton, Bell,
 } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
+import { useWorkspaceStore } from '@/stores/workspace'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const workspaceStore = useWorkspaceStore()
 
-// 显示用户名（登录暂未启用，回退为默认用户 system）
+// 进入主布局即加载当前用户的工作空间列表（并确定当前空间）
+onMounted(() => {
+  workspaceStore.loadSpaceList()
+})
+
+// 切换工作空间 / 进入空间管理
+const handleWorkspaceCommand = (command: number | string) => {
+  if (command === '__manage__') {
+    router.push('/workspace')
+    return
+  }
+  const id = Number(command)
+  if (Number.isFinite(id) && id !== workspaceStore.currentWorkspaceId) {
+    workspaceStore.switchWorkspace(id)
+    ElMessage.success('已切换工作空间')
+    // 切换后刷新当前页，使各业务模块按新空间重新拉取数据
+    window.location.reload()
+  }
+}
+
+// 显示用户名（登录后展示真实用户名，回退默认 system）
 const displayName = computed(() => userStore.currentUser?.userName || 'system')
+
+// 退出登录：清理本地 token 并跳转登录页
+const handleLogout = async () => {
+  try {
+    await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await userStore.logout()
+    ElMessage.success('已退出登录')
+    router.push('/login')
+  } catch (error) {
+    // 用户取消
+  }
+}
 
 // 当前激活的顶部导航
 const activeTopNav = computed(() => {
@@ -172,11 +251,15 @@ const activeTopNav = computed(() => {
   if (path.startsWith('/compare')) return 'compare'
   if (path.startsWith('/datasource')) return 'datasource'
   if (path.startsWith('/users')) return 'system'
+  if (path.startsWith('/notification')) return 'system'
   return 'explore'
 })
 
 // 数据探查为单页功能，不显示侧边栏
 const showSidebar = computed(() => activeTopNav.value !== 'explore')
+
+// 编辑器类页面（对比任务配置）full-bleed，去掉主区内边距
+const isEditorPage = computed(() => route.path.startsWith('/compare/create'))
 
 // 侧边栏激活项：详情/表单页映射到对应列表或入口菜单项
 const activeMenu = computed(() => {
@@ -304,6 +387,30 @@ const activeMenu = computed(() => {
     align-items: center;
     gap: 8px;
 
+    .workspace-current {
+      cursor: pointer;
+      color: #409eff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 14px;
+      font-weight: 500;
+      background-color: #ecf5ff;
+
+      &:hover {
+        background-color: #d9ecff;
+      }
+
+      .workspace-name {
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+
     .user-info {
       cursor: pointer;
       color: #606266;
@@ -366,5 +473,10 @@ const activeMenu = computed(() => {
   background-color: #f0f2f5;
   padding: 20px;
   overflow-y: auto;
+
+  &.main-content--bleed {
+    padding: 0;
+    overflow: hidden;
+  }
 }
 </style>

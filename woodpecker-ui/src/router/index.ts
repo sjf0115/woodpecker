@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '../stores/user'
+import { TOKEN_KEY } from '../utils/request'
 import CreateExplorer from '../views/CreateExplorer.vue'
 import LoginView from '../views/LoginView.vue'
 import UserListView from '../views/UserListView.vue'
@@ -10,6 +11,8 @@ import DataSourceList from '../views/datasource/index.vue'
 import DataSourceSelectType from '../views/datasource/select-type.vue'
 import DataSourceCreate from '../views/datasource/create.vue'
 import DataSourceDetail from '../views/datasource/detail.vue'
+import WorkspaceView from '../views/WorkspaceView.vue'
+import NotificationView from '../views/NotificationView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -70,31 +73,49 @@ const router = createRouter({
       name: 'datasource-edit',
       component: DataSourceCreate,
     },
+    {
+      path: '/workspace',
+      name: 'workspace',
+      component: WorkspaceView,
+    },
+    {
+      path: '/notification',
+      name: 'notification',
+      component: NotificationView,
+    },
   ],
 })
 
-// 路由守卫：登录功能暂时禁用，后续再完善，此处直接放行所有路由
+// 路由守卫：基于 JWT（sessionStorage 中的 token）做登录校验
 router.beforeEach(async (to, from, next) => {
+  const userStore = useUserStore()
+  const hasToken = !!sessionStorage.getItem(TOKEN_KEY)
+
+  // 公开页面（登录页）直接放行；已登录再访问登录页则回首页
+  if (to.meta.public) {
+    if (hasToken && to.path === '/login') {
+      next('/')
+      return
+    }
+    next()
+    return
+  }
+
+  // 需要鉴权的页面：无 token 跳转登录页
+  if (!hasToken) {
+    next('/login')
+    return
+  }
+
+  // 有 token 但尚未加载用户信息时校验一次（token 失效会被响应拦截器清理并跳登录）
+  if (!userStore.currentUser) {
+    const ok = await userStore.checkLoginStatus()
+    if (!ok) {
+      next('/login')
+      return
+    }
+  }
   next()
-  // TODO: 登录功能完善后恢复以下校验逻辑
-  // const userStore = useUserStore()
-  //
-  // // 如果是公开页面，直接放行
-  // if (to.meta.public) {
-  //   next()
-  //   return
-  // }
-  //
-  // // 检查登录状态
-  // const isLoggedIn = await userStore.checkLoginStatus()
-  //
-  // if (!isLoggedIn) {
-  //   // 未登录，跳转到登录页
-  //   next('/login')
-  // } else {
-  //   // 已登录，放行
-  //   next()
-  // }
 })
 
 export default router

@@ -3,6 +3,7 @@
 <mapper namespace="com.data.woodpecker.mapper.DataSourceMapper">
     <resultMap id="BaseResultMap" type="com.data.woodpecker.entity.DataSource">
         <id column="id" jdbcType="BIGINT" property="id"/>
+        <result column="workspace_id" jdbcType="BIGINT" property="workspaceId"/>
         <result column="status" jdbcType="INTEGER" property="status"/>
         <result column="datasource_id" jdbcType="VARCHAR" property="datasourceId"/>
         <result column="datasource_name" jdbcType="VARCHAR" property="datasourceName"/>
@@ -18,7 +19,7 @@
     </resultMap>
 
     <sql id="Base_Column_List">
-        id, status, datasource_id, datasource_name, datasource_desc, datasource_type,
+        id, workspace_id, status, datasource_id, datasource_name, datasource_desc, datasource_type,
         source_type, `owner`, creator, modifier, gmt_create, gmt_modified, config
     </sql>
 
@@ -29,11 +30,14 @@
         where datasource_id = #{datasourceId,jdbcType=VARCHAR}
     </select>
 
-    <select id="selectByDatasourceName" parameterType="java.lang.String" resultMap="BaseResultMap">
+    <select id="selectByDatasourceName" resultMap="BaseResultMap">
         select
         <include refid="Base_Column_List"/>
         from data_source
         where datasource_name = #{datasourceName,jdbcType=VARCHAR}
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
     </select>
 
     <select id="selectByParams" parameterType="com.data.woodpecker.entity.DataSource" resultMap="BaseResultMap">
@@ -41,6 +45,9 @@
         <include refid="Base_Column_List"/>
         from data_source
         where 1 = 1
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
         <if test="status != null">
             and status = #{status,jdbcType=INTEGER}
         </if>
@@ -59,6 +66,7 @@
     <insert id="insertSelective" parameterType="com.data.woodpecker.entity.DataSource">
         insert into data_source
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="workspaceId != null">workspace_id,</if>
             <if test="status != null">status,</if>
             <if test="datasourceId != null and datasourceId != ''">datasource_id,</if>
             <if test="datasourceName != null and datasourceName != ''">datasource_name,</if>
@@ -71,6 +79,7 @@
             <if test="config != null and config != ''">config,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="workspaceId != null">#{workspaceId,jdbcType=BIGINT},</if>
             <if test="status != null">#{status,jdbcType=INTEGER},</if>
             <if test="datasourceId != null and datasourceId != ''">#{datasourceId,jdbcType=VARCHAR},</if>
             <if test="datasourceName != null and datasourceName != ''">#{datasourceName,jdbcType=VARCHAR},</if>

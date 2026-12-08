@@ -2,13 +2,13 @@ package com.woodpecker.common.config;
 
 public class CoreConfig {
 
-    public static final String COORDINATOR_ACTIVE_DIR = "/datavines/master/active";
+    public static final String COORDINATOR_ACTIVE_DIR = "/woodpecker/master/active";
 
-    public static final String JOB_RESPONSE_CACHE_LOCK_PATH = "/datavines/job/lock";
+    public static final String JOB_RESPONSE_CACHE_LOCK_PATH = "/woodpecker/job/lock";
 
-    public static final String JOB_RESPONSE_CACHE_PATH = "/datavines/executor/response/cache";
+    public static final String JOB_RESPONSE_CACHE_PATH = "/woodpecker/executor/response/cache";
 
-    public static final String JOB_COORDINATOR_RESPONSE_CACHE_LOCK_PATH = "/datavines/job/lock/coordinator";
+    public static final String JOB_COORDINATOR_RESPONSE_CACHE_LOCK_PATH = "/woodpecker/job/lock/coordinator";
 
     /**
      * default log cache rows num,output when reach the number

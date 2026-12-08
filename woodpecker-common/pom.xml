@@ -136,10 +136,11 @@
 
 
 
-<!--        <dependency>-->
-<!--            <groupId>org.apache.httpcomponents</groupId>-->
-<!--            <artifactId>httpclient</artifactId>-->
-<!--        </dependency>-->
+        <!-- HttpClient: HttpUtils(通知插件 lark/wecombot/dingtalk 依赖) -->
+        <dependency>
+            <groupId>org.apache.httpcomponents</groupId>
+            <artifactId>httpclient</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>com.baomidou</groupId>
