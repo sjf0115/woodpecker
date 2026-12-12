@@ -1,0 +1,1 @@
+custom_aggregate_sql=com.woodpecker.metric.plugin.CustomAggregateSql

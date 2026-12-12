@@ -18,6 +18,8 @@ package com.woodpecker.spi.utils;
 
 /**
  * Helper Class for hold a value.
+ * volatile 保证多线程下读到的永远是最新值
+ * PluginLoader 用它来持有"已加载的 class 映射表"和"每个名字对应的实例"。这是实现无锁/双检锁缓存的基础构件。
  */
 public class Holder<T> {
 

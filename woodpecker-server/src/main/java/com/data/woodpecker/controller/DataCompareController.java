@@ -5,6 +5,7 @@ import com.data.woodpecker.dto.CompareTaskCreateRequest;
 import com.data.woodpecker.entity.DataCompareExecution;
 import com.data.woodpecker.entity.DataCompareTask;
 import com.data.woodpecker.service.DataCompareService;
+import com.data.woodpecker.service.ExecutionLogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,6 +21,8 @@ import java.util.Map;
 public class DataCompareController {
 
     private final DataCompareService dataCompareService;
+
+    private final ExecutionLogService executionLogService;
 
     /**
      * 新建对比任务
@@ -80,6 +83,33 @@ public class DataCompareController {
     public Result<Map<String, Object>> executionResult(@PathVariable Long executionId) {
         try {
             return Result.success(dataCompareService.getExecutionResult(executionId));
+        } catch (IllegalArgumentException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 终止执行（仅 RUNNING/PENDING 可终止）：写 KILL 命令，由执行框架终止
+     */
+    @PostMapping("/execution/{executionId}/kill")
+    public Result<Void> kill(@PathVariable Long executionId) {
+        try {
+            dataCompareService.killExecution(executionId);
+            return Result.success();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 执行日志（按 offsetLine 游标增量拉取）：content-新增日志文本 / offsetLine-下次游标 / exists-日志是否已生成
+     */
+    @GetMapping("/execution/{executionId}/log")
+    public Result<Map<String, Object>> executionLog(@PathVariable Long executionId,
+                                                    @RequestParam(defaultValue = "0") int offsetLine,
+                                                    @RequestParam(required = false) Integer limit) {
+        try {
+            return Result.success(executionLogService.queryLog(executionId, offsetLine, limit));
         } catch (IllegalArgumentException e) {
             return Result.error(e.getMessage());
         }

@@ -1,0 +1,63 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.woodpecker</groupId>
+        <artifactId>woodpecker-metric</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>woodpecker-metric-plugins</artifactId>
+    <packaging>pom</packaging>
+
+    <name>woodpecker-metric-plugins</name>
+    <modules>
+        <module>woodpecker-metric-base</module>
+        <module>woodpecker-metric-column-avg</module>
+        <module>woodpecker-metric-column-avg-length</module>
+        <module>woodpecker-metric-column-blank</module>
+        <module>woodpecker-metric-column-distinct</module>
+        <module>woodpecker-metric-column-duplicate</module>
+        <module>woodpecker-metric-column-histogram</module>
+        <module>woodpecker-metric-column-in-enums</module>
+        <module>woodpecker-metric-column-length</module>
+        <module>woodpecker-metric-column-match-not-regex</module>
+        <module>woodpecker-metric-column-match-regex</module>
+        <module>woodpecker-metric-column-max</module>
+        <module>woodpecker-metric-column-max-length</module>
+        <module>woodpecker-metric-column-min</module>
+        <module>woodpecker-metric-column-min-length</module>
+        <module>woodpecker-metric-column-not-in-enums</module>
+        <module>woodpecker-metric-column-not-null</module>
+        <module>woodpecker-metric-column-null</module>
+        <module>woodpecker-metric-column-std-dev</module>
+        <module>woodpecker-metric-column-sum</module>
+        <module>woodpecker-metric-column-unique</module>
+        <module>woodpecker-metric-column-value-between</module>
+        <module>woodpecker-metric-column-variance</module>
+        <module>woodpecker-metric-custom-aggregate-sql</module>
+        <module>woodpecker-metric-multi-table-accuracy</module>
+        <module>woodpecker-metric-multi-table-value-comparison</module>
+        <module>woodpecker-metric-table-freshness</module>
+        <module>woodpecker-metric-table-row-count</module>
+        <module>woodpecker-metric-all</module>
+    </modules>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-metric-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-connector-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
+</project>

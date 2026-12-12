@@ -15,5 +15,6 @@
     <modules>
         <module>woodpecker-engine-api</module>
         <module>woodpecker-engine-plugins</module>
+        <module>woodpecker-engine-executor</module>
     </modules>
 </project>

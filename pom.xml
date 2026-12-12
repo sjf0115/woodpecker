@@ -11,7 +11,6 @@
     <packaging>pom</packaging>
 
     <name>woodpecker</name>
-    <description>Data Explorer - Full Stack Data Exploration Platform</description>
 
     <modules>
         <module>woodpecker-common</module>
@@ -22,6 +21,8 @@
         <module>woodpecker-connector</module>
         <module>woodpecker-engine</module>
         <module>woodpecker-ui</module>
+        <module>woodpecker-metric</module>
+        <module>woodpecker-runner</module>
     </modules>
 
     <properties>
@@ -50,9 +51,12 @@
         <jsqlparser.version>4.9</jsqlparser.version>
         <!-- Connector Plugin -->
         <hive.version>2.1.0</hive.version>
-
         <kerb.version>2.0.1</kerb.version>
         <slf4j.api.version>1.7.25</slf4j.api.version>
+        <mybatis-plus.version>3.5.8</mybatis-plus.version>
+        <commons.email.version>1.5</commons.email.version>
+        <poi.version>4.1.2</poi.version>
+        <javax.mail.version>1.6.2</javax.mail.version>
     </properties>
 
     <dependencyManagement>
@@ -71,6 +75,24 @@
                 <groupId>org.mybatis.spring.boot</groupId>
                 <artifactId>mybatis-spring-boot-starter</artifactId>
                 <version>${mybatis-spring-boot.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus-boot-starter</artifactId>
+                <version>${mybatis-plus.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus</artifactId>
+                <version>${mybatis-plus.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.baomidou</groupId>
+                <artifactId>mybatis-plus-annotation</artifactId>
+                <version>${mybatis-plus.version}</version>
             </dependency>
 
             <!-- MySQL -->
@@ -237,6 +259,31 @@
                 <version>${hive.version}</version>
             </dependency>
 
+            <!-- 邮件 -->
+            <dependency>
+                <groupId>com.sun.mail</groupId>
+                <artifactId>javax.mail</artifactId>
+                <version>${javax.mail.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.apache.poi</groupId>
+                <artifactId>poi</artifactId>
+                <version>${poi.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.apache.poi</groupId>
+                <artifactId>poi-ooxml</artifactId>
+                <version>${poi.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-email</artifactId>
+                <version>${commons.email.version}</version>
+            </dependency>
+
             <!-- kerberos   -->
             <dependency>
                 <groupId>org.apache.kerby</groupId>
@@ -270,6 +317,102 @@
                 <version>${logback.version}</version>
             </dependency>
 
+            <!-- 内部模块 -->
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-connector-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-connector-all</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-metric-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-metric-all</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-engine</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-engine-executor</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-engine-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-engine-spark-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-notification-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-notification-plugin-email</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-notification-plugin-lark</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-notification-plugin-dingtalk</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-notification-plugin-wecombot</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.woodpecker</groupId>
+                <artifactId>woodpecker-notification-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 

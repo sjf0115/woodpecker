@@ -335,7 +335,13 @@ DROP TABLE IF EXISTS `data_compare_execution`;
 CREATE TABLE `data_compare_execution` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
     `task_id` BIGINT NOT NULL COMMENT '对比任务ID',
-    `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/RUNNING/SUCCESS/FAILED',
+    `status` VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/RUNNING/SUCCESS/FAILED/KILL',
+    `trigger_type` VARCHAR(20) NOT NULL DEFAULT 'MANUAL' COMMENT '触发方式: MANUAL-手动 / SCHEDULE-定时',
+    `schedule_time` DATETIME DEFAULT NULL COMMENT '调度时间(定时触发的计划时间)',
+    `log_path` VARCHAR(500) DEFAULT NULL COMMENT '执行日志文件路径',
+    `execute_host` VARCHAR(100) DEFAULT NULL COMMENT '执行节点(host:port)',
+    `retry_times` INT NOT NULL DEFAULT 0 COMMENT '剩余重试次数',
+    `timeout` INT NOT NULL DEFAULT 3600 COMMENT '超时时间(秒)',
     `error_msg` TEXT COMMENT '失败原因',
     `summary_json` TEXT COMMENT '总体概况JSON(source_rows/target_rows/matched_rows/only_in_source/only_in_target/match_rate)',
     `detail_json` LONGTEXT COMMENT 'Diff明细JSON(最多1000行)',
@@ -391,5 +397,44 @@ INSERT INTO `compare_demo_a` (`user_id`, `user_name`, `amount`, `cnt`) VALUES
 (1, 'alice', 100.5, 10), (2, 'bob', 200.0, 20), (3, 'carol', 300.25, 30), (4, 'dave', 400.0, 40);
 INSERT INTO `compare_demo_b` (`user_id`, `user_name`, `amount`, `cnt`) VALUES
 (1, 'alice', 100.5, 10), (2, 'bob', 210.0, 20), (3, 'carol', 300.25, 31), (5, 'eve', 500.0, 50);
+
+-- ------------------------------------------------------------
+-- 16. 执行命令表（迁移自 DataVines dv_command：Command 驱动执行框架的协调介质，
+--     调度线程按槽位拉取 START，按 execute_host 定向拉取 KILL）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `command`;
+CREATE TABLE `command` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `type` VARCHAR(20) NOT NULL COMMENT '命令类型: START-启动执行 / KILL-终止 / ERROR-错误',
+    `parameter` TEXT COMMENT '命令参数JSON(如 engine)',
+    `execution_id` BIGINT NOT NULL COMMENT '执行记录ID(data_compare_execution.id)',
+    `execute_host` VARCHAR(100) DEFAULT NULL COMMENT '执行节点(host:port)，KILL 命令定向投递依据',
+    `priority` VARCHAR(20) DEFAULT 'MEDIUM' COMMENT '优先级: HIGH/MEDIUM/LOW(预留)',
+    `create_time` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_command_type` (`type`),
+    KEY `idx_command_execution_id` (`execution_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='执行命令';
+
+-- ------------------------------------------------------------
+-- 17. 对比任务定时调度表（迁移自 DataVines dv_job_schedule）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `data_compare_schedule`;
+CREATE TABLE `data_compare_schedule` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+    `workspace_id` BIGINT DEFAULT NULL COMMENT '所属工作空间ID',
+    `task_id` BIGINT NOT NULL COMMENT '对比任务ID',
+    `cron_expression` VARCHAR(100) NOT NULL COMMENT 'cron 表达式',
+    `status` TINYINT NOT NULL DEFAULT 0 COMMENT '状态: 0-停用 / 1-启用',
+    `start_time` DATETIME DEFAULT NULL COMMENT '生效开始时间',
+    `end_time` DATETIME DEFAULT NULL COMMENT '生效结束时间',
+    `creator` VARCHAR(100) DEFAULT NULL COMMENT '创建人',
+    `create_time` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_dcs_task_id` (`task_id`),
+    KEY `idx_dcs_workspace_id` (`workspace_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='对比任务定时调度';
 
 SET FOREIGN_KEY_CHECKS = 1;

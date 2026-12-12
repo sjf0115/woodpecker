@@ -76,12 +76,14 @@ public class PluginLoader<T> {
         this.type = type;
     }
 
-    private static <T> boolean withPluginAnnotation(Class<T> type) {
-        return type.isAnnotationPresent(SPI.class);
-    }
+    //------------------------------------------------------------------------------------------------------------------
 
+    /**
+     * 根据 Class 获取 PluginLoader
+     */
     @SuppressWarnings("unchecked")
     public static <T> PluginLoader<T> getPluginLoader(Class<T> type) {
+        // 三重校验：非空、必须是接口、必须标 @SPI。
         if (type == null) {
             throw new IllegalArgumentException("Plugin type == null");
         }
@@ -97,6 +99,7 @@ public class PluginLoader<T> {
 
         PluginLoader<T> loader = (PluginLoader<T>) PLUGIN_LOADERS.get(type);
         if (loader == null) {
+            // putIfAbsent + 再 get，是并发 Map 的标准双重检查写法，保证同一个接口在全进程只有一个 PluginLoader 实例（进而共享同一份缓存）
             PLUGIN_LOADERS.putIfAbsent(type, new PluginLoader<T>(type));
             loader = (PluginLoader<T>) PLUGIN_LOADERS.get(type);
         }
@@ -117,8 +120,48 @@ public class PluginLoader<T> {
         }
     }
 
-    private static ClassLoader findClassLoader() {
-        return ClassUtils.getClassLoader(PluginLoader.class);
+    /**
+     * 根据指定的 Plugin 名称加载或者创建插件
+     * 同名全局单例（懒加载 + 双检锁） 同一个名字只会创建一个实例
+     */
+    @SuppressWarnings("unchecked")
+    public T getOrCreatePlugin(String name) {
+        if (StringUtils.isEmpty(name)) {
+            throw new IllegalArgumentException("Plugin name == null");
+        }
+
+        final Holder<Object> holder = getOrCreateHolder(name);
+        Object instance = holder.get();
+        if (instance == null) {
+            synchronized (pluginLock) {
+                instance = holder.get();
+                if (instance == null) {
+                    instance = createPlugin(name);
+                    holder.set(instance);
+                }
+            }
+        }
+        return (T) instance;
+    }
+
+    /**
+     * 创建插件
+     * 每次都 new 一个新对象；返回一个全新的实例
+     */
+    @SuppressWarnings("unchecked")
+    public T getNewPlugin(String name){
+        Class<?> clazz = getPluginClasses().get(name);
+        if (clazz == null) {
+            throw findException(name);
+        }
+        try {
+            T instance = (T) clazz.newInstance();
+            PLUGIN_INSTANCES.putIfAbsent(clazz,instance);
+            return instance;
+        } catch (Throwable t) {
+            throw new IllegalStateException("Plugin instance (name: " + name + ", class: " +
+                    type + ") couldn't be instantiated: " + t.getMessage(), t);
+        }
     }
 
     public String getPluginName(T pluginInstance) {
@@ -140,15 +183,6 @@ public class PluginLoader<T> {
         return (T) holder.get();
     }
 
-    private Holder<Object> getOrCreateHolder(String name) {
-        Holder<Object> holder = cachedInstances.get(name);
-        if (holder == null) {
-            cachedInstances.putIfAbsent(name, new Holder<>());
-            holder = cachedInstances.get(name);
-        }
-        return holder;
-    }
-
     /**
      * Return the list of plugins which are already loaded.
      */
@@ -163,45 +197,9 @@ public class PluginLoader<T> {
         return instances;
     }
 
-    /**
-     * Find the plugin with the given name. If the specified name is not found, then {@link IllegalStateException}
-     * will be thrown.
-     */
-    @SuppressWarnings("unchecked")
-    public T getOrCreatePlugin(String name) {
-        if (StringUtils.isEmpty(name)) {
-            throw new IllegalArgumentException("Plugin name == null");
-        }
-        
-        final Holder<Object> holder = getOrCreateHolder(name);
-        Object instance = holder.get();
-        if (instance == null) {
-            synchronized (pluginLock) {
-                instance = holder.get();
-                if (instance == null) {
-                    instance = createPlugin(name);
-                    holder.set(instance);
-                }
-            }
-        }
-        return (T) instance;
-    }
 
-    @SuppressWarnings("unchecked")
-    public T getNewPlugin(String name){
-        Class<?> clazz = getPluginClasses().get(name);
-        if (clazz == null) {
-            throw findException(name);
-        }
-        try {
-            T instance = (T) clazz.newInstance();
-            PLUGIN_INSTANCES.putIfAbsent(clazz,instance);
-            return instance;
-        } catch (Throwable t) {
-            throw new IllegalStateException("Plugin instance (name: " + name + ", class: " +
-                    type + ") couldn't be instantiated: " + t.getMessage(), t);
-        }
-    }
+
+
     
     public boolean hasPlugin(String name) {
         if (StringUtils.isEmpty(name)) {
@@ -231,7 +229,6 @@ public class PluginLoader<T> {
 
     /**
      * Add Or Replace the existing plugin via API
-     *
      * @param name  plugin name
      * @param clazz plugin class
      * @throws IllegalStateException when plugin to be placed doesn't exist
@@ -286,6 +283,73 @@ public class PluginLoader<T> {
         return new IllegalStateException(buf.toString());
     }
 
+    private boolean containsPlugin(String name) {
+        return getPluginClasses().containsKey(name);
+    }
+
+    private Class<?> getPluginClass(String name) {
+        if (type == null) {
+            throw new IllegalArgumentException("Plugin type == null");
+        }
+        if (name == null) {
+            throw new IllegalArgumentException("Plugin name == null");
+        }
+        return getPluginClasses().get(name);
+    }
+
+    /**
+     * cache name
+     */
+    private void cacheName(Class<?> clazz, String name) {
+        if (!cachedNames.containsKey(clazz)) {
+            cachedNames.put(clazz, name);
+        }
+    }
+
+    /**
+     * put clazz in pluginClasses
+     */
+    private void saveInPluginClass(Map<String, Class<?>> pluginClasses, Class<?> clazz, String name) {
+        Class<?> c = pluginClasses.get(name);
+        if (c == null) {
+            pluginClasses.put(name, clazz);
+        } else if (c != clazz) {
+            String duplicateMsg = "Duplicate plugin " + type.getName() + " name " + name + " on " + c.getName() + " and " + clazz.getName();
+            logger.error(duplicateMsg);
+            throw new IllegalStateException(duplicateMsg);
+        }
+    }
+
+    @Override
+    public String toString() {
+        return this.getClass().getName() + "[" + type.getName() + "]";
+    }
+
+    /**
+     * @param e
+     * @return string
+     */
+    public static String toString(Throwable e) {
+        UnsafeStringWriter w = new UnsafeStringWriter();
+        PrintWriter p = new PrintWriter(w);
+        p.print(e.getClass().getName());
+        if (e.getMessage() != null) {
+            p.print(": " + e.getMessage());
+        }
+        p.println();
+        try {
+            e.printStackTrace(p);
+            return w.toString();
+        } finally {
+            p.close();
+        }
+    }
+
+    //------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * 创建插件
+     */
     @SuppressWarnings("unchecked")
     private T createPlugin(String name) {
         Class<?> clazz = getPluginClasses().get(name);
@@ -305,23 +369,14 @@ public class PluginLoader<T> {
         }
     }
 
-    private boolean containsPlugin(String name) {
-        return getPluginClasses().containsKey(name);
-    }
-
-    private Class<?> getPluginClass(String name) {
-        if (type == null) {
-            throw new IllegalArgumentException("Plugin type == null");
-        }
-        if (name == null) {
-            throw new IllegalArgumentException("Plugin name == null");
-        }
-        return getPluginClasses().get(name);
-    }
-
+    /**
+     * 获取插件类
+     */
     private Map<String, Class<?>> getPluginClasses() {
+        // 优先从缓存中获取
         Map<String, Class<?>> classes = cachedClasses.get();
         if (classes == null) {
+            // 缓存中没有则重新加载
             synchronized (cachedClasses) {
                 classes = cachedClasses.get();
                 if (classes == null) {
@@ -334,16 +389,17 @@ public class PluginLoader<T> {
     }
 
     /**
-     * synchronized in getPluginClasses
+     * 加载插件类
      */
     private Map<String, Class<?>> loadPluginClasses() {
-        
         Map<String, Class<?>> pluginClasses = new HashMap<>();
-        loadDirectory(pluginClasses,type.getName());
-        
+        loadDirectory(pluginClasses, type.getName()); // 文件名 = 接口全限定名
         return pluginClasses;
     }
 
+    /**
+     * 从加载约定目录下加载
+     */
     private void loadDirectory(Map<String, Class<?>> pluginClasses, String type) {
         String fileName = PLUGIN_DIR + type;
         try {
@@ -366,6 +422,13 @@ public class PluginLoader<T> {
             logger.error("Exception occurred when loading plugin class (interface: " +
                     type + ", description file: " + fileName + ").", t);
         }
+    }
+
+    /**
+     * 获取 ClassLoader
+     */
+    private static ClassLoader findClassLoader() {
+        return ClassUtils.getClassLoader(PluginLoader.class);
     }
 
     private void loadResource(Map<String, Class<?>> pluginClasses, ClassLoader classLoader, java.net.URL resourceUrl) {
@@ -402,8 +465,7 @@ public class PluginLoader<T> {
         }
     }
 
-    private void loadClass(Map<String, Class<?>> pluginClasses,
-                           java.net.URL resourceUrl, Class<?> clazz, String name) {
+    private void loadClass(Map<String, Class<?>> pluginClasses, java.net.URL resourceUrl, Class<?> clazz, String name) {
         if (!type.isAssignableFrom(clazz)) {
             throw new IllegalStateException("Error occurred when loading plugin class (interface: " +
                     type + ", class line: " + clazz.getName() + "), class "
@@ -426,29 +488,6 @@ public class PluginLoader<T> {
         }
     }
 
-    /**
-     * cache name
-     */
-    private void cacheName(Class<?> clazz, String name) {
-        if (!cachedNames.containsKey(clazz)) {
-            cachedNames.put(clazz, name);
-        }
-    }
-
-    /**
-     * put clazz in pluginClasses
-     */
-    private void saveInPluginClass(Map<String, Class<?>> pluginClasses, Class<?> clazz, String name) {
-        Class<?> c = pluginClasses.get(name);
-        if (c == null) {
-            pluginClasses.put(name, clazz);
-        } else if (c != clazz) {
-            String duplicateMsg = "Duplicate plugin " + type.getName() + " name " + name + " on " + c.getName() + " and " + clazz.getName();
-            logger.error(duplicateMsg);
-            throw new IllegalStateException(duplicateMsg);
-        }
-    }
-
     private String findAnnotationName(Class<?> clazz) {
 
         String name = clazz.getSimpleName();
@@ -457,30 +496,20 @@ public class PluginLoader<T> {
         }
         return name.toLowerCase();
     }
-    
-    @Override
-    public String toString() {
-        return this.getClass().getName() + "[" + type.getName() + "]";
+
+    private Holder<Object> getOrCreateHolder(String name) {
+        Holder<Object> holder = cachedInstances.get(name);
+        if (holder == null) {
+            cachedInstances.putIfAbsent(name, new Holder<>());
+            holder = cachedInstances.get(name);
+        }
+        return holder;
     }
 
-    /**
-     * @param e
-     * @return string
-     */
-    public static String toString(Throwable e) {
-        UnsafeStringWriter w = new UnsafeStringWriter();
-        PrintWriter p = new PrintWriter(w);
-        p.print(e.getClass().getName());
-        if (e.getMessage() != null) {
-            p.print(": " + e.getMessage());
-        }
-        p.println();
-        try {
-            e.printStackTrace(p);
-            return w.toString();
-        } finally {
-            p.close();
-        }
-    }
 
+
+    // 是否标记 SPI 注解
+    private static <T> boolean withPluginAnnotation(Class<T> type) {
+        return type.isAnnotationPresent(SPI.class);
+    }
 }

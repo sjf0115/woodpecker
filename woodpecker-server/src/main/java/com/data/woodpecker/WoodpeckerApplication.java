@@ -7,7 +7,7 @@ import org.springframework.context.annotation.ComponentScan;
 
 @SpringBootApplication
 @ComponentScan(basePackages = {"com.data.woodpecker", "com.woodpecker.core", "com.woodpecker.notification"})
-@MapperScan("com.data.woodpecker.mapper")
+@MapperScan({"com.data.woodpecker.mapper", "com.data.woodpecker.runner.command"})
 public class WoodpeckerApplication {
     public static void main(String[] args) {
         SpringApplication.run(WoodpeckerApplication.class, args);

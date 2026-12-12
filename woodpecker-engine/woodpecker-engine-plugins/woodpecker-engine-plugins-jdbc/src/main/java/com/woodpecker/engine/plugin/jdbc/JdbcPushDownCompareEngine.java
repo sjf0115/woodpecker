@@ -1,5 +1,6 @@
 package com.woodpecker.engine.plugin.jdbc;
 
+import com.woodpecker.common.datasource.jdbc.utils.SqlUtils;
 import com.woodpecker.common.entity.ListWithQueryColumn;
 import com.woodpecker.common.param.ConnectorResponse;
 import com.woodpecker.common.param.ExecuteRequestParam;
@@ -13,10 +14,12 @@ import com.woodpecker.engine.api.entity.FieldCompareResult;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 同源 SQL 下推对比引擎。
@@ -77,9 +80,11 @@ public class JdbcPushDownCompareEngine implements CompareExecutionEngine {
         String onlyTargetSql = assembler.buildOnlyTargetSql(dsA, dsB, joinCondition, pkPairs);
 
         List<String> executedSqls = new ArrayList<>();
-        Map<String, Object> overviewRow = queryOneRow(capability, overviewSql);
+        checkCancelled(context);
+        Map<String, Object> overviewRow = queryOneRow(capability, overviewSql, context);
         executedSqls.add(overviewSql);
-        Map<String, Object> onlyTargetRow = queryOneRow(capability, onlyTargetSql);
+        checkCancelled(context);
+        Map<String, Object> onlyTargetRow = queryOneRow(capability, onlyTargetSql, context);
         executedSqls.add(onlyTargetSql);
 
         long srcRows = longVal(overviewRow, "src_rows");
@@ -123,9 +128,10 @@ public class JdbcPushDownCompareEngine implements CompareExecutionEngine {
 
         List<Map<String, Object>> detailRows = Collections.emptyList();
         if (!Boolean.FALSE.equals(setting.getDetail_diff_report_output())) {
+            checkCancelled(context);
             String detailSql = assembler.buildDetailSql(dsA, dsB, joinCondition,
                     pkPairs, equalPairs, absPairs, context.getDetailLimit());
-            detailRows = queryRows(capability, detailSql);
+            detailRows = queryRows(capability, detailSql, context);
             executedSqls.add(detailSql);
         }
 
@@ -144,20 +150,49 @@ public class JdbcPushDownCompareEngine implements CompareExecutionEngine {
 
     // ==================== 执行与工具 ====================
 
-    private Map<String, Object> queryOneRow(ConnectorCapability capability, String sql) throws Exception {
-        List<Map<String, Object>> rows = queryRows(capability, sql);
+    /**
+     * 取消检查点：kill 后在各 SQL 之间感知取消，尽早中断后续查询。
+     * （JDBC 阻塞读不响应 interrupt 为已知局限，检查点仅能在语句间隙生效）
+     */
+    private void checkCancelled(CompareEngineContext context) {
+        if (context != null && context.isCancelled()) {
+            throw new java.util.concurrent.CancellationException("对比执行已被取消");
+        }
+    }
+
+    private Map<String, Object> queryOneRow(ConnectorCapability capability, String sql,
+                                            CompareEngineContext context) throws Exception {
+        List<Map<String, Object>> rows = queryRows(capability, sql, context);
         return rows.isEmpty() ? Collections.emptyMap() : rows.get(0);
     }
 
     /**
-     * 将方言 SQL 提交给该数据源的 Executor 执行（单源原子执行）
+     * 将方言 SQL 提交给该数据源的 Executor 执行（单源原子执行）。
+     *
+     * 执行前把本次执行的 Statement 持有器发布到 {@link SqlUtils} 的线程本地，
+     * 使底层 {@code SqlUtils.query} 走可中断路径捕获真实 JDBC Statement；
+     * kill 线程据此调用 {@link Statement#cancel()} 中断阻塞查询（finally 清理线程本地，避免线程池复用汄漏）。
      */
-    private List<Map<String, Object>> queryRows(ConnectorCapability capability, String sql) throws Exception {
+    private List<Map<String, Object>> queryRows(ConnectorCapability capability, String sql,
+                                                CompareEngineContext context) throws Exception {
         ExecuteRequestParam param = new ExecuteRequestParam();
         param.setType(capability.getType());
         param.setDataSourceParam(capability.getDataSourceParam());
         param.setScript(sql);
-        ConnectorResponse response = capability.getExecutor().queryForList(param);
+
+        AtomicReference<Statement> holder = context == null ? null : context.getCurrentStatement();
+        if (holder != null) {
+            SqlUtils.publishStatementHolder(holder);
+        }
+        ConnectorResponse response;
+        try {
+            response = capability.getExecutor().queryForList(param);
+        } finally {
+            if (holder != null) {
+                SqlUtils.clearStatementHolder();
+                holder.set(null);
+            }
+        }
         if (response != null && ConnectorResponse.Status.ERROR == response.getStatus()) {
             throw new IllegalStateException(response.getErrorMsg());
         }

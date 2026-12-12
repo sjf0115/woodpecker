@@ -12,8 +12,40 @@
       </div>
     </div>
 
-    <!-- ==================== 定时对比（占位） ==================== -->
-    <el-empty v-if="activeTab === 'schedule'" description="定时对比能力规划中，敬请期待" />
+    <!-- ==================== 定时对比 ==================== -->
+    <template v-if="activeTab === 'schedule'">
+      <div class="filter-bar">
+        <el-button type="primary" @click="openScheduleDialog()">+ 新建调度</el-button>
+        <el-button :loading="loadingSchedules" @click="loadSchedules">刷新</el-button>
+      </div>
+      <el-table :data="schedules" v-loading="loadingSchedules" border size="small" empty-text="暂无定时调度">
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="taskName" label="对比任务" min-width="160" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.taskName || ('任务#' + row.taskId) }}</template>
+        </el-table-column>
+        <el-table-column prop="cronExpression" label="cron 表达式" min-width="150" show-overflow-tooltip />
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-switch
+              :model-value="row.status === 1"
+              inline-prompt
+              active-text="启"
+              inactive-text="停"
+              @change="(v: any) => toggleSchedule(row, !!v)"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column label="下次触发时间" min-width="170">
+          <template #default="{ row }">{{ row.nextFireTime || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="140" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" size="small" @click="openScheduleDialog(row)">编辑</el-button>
+            <el-button link type="danger" size="small" @click="deleteSchedule(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </template>
 
     <template v-else>
       <!-- ==================== 筛选查询区 ==================== -->
@@ -50,6 +82,7 @@
             <el-option label="运行成功" value="SUCCESS" />
             <el-option label="运行中" value="RUNNING" />
             <el-option label="运行失败" value="FAILED" />
+            <el-option label="已终止" value="KILL" />
             <el-option label="等待中" value="CREATED" />
           </el-select>
         </div>
@@ -81,7 +114,7 @@
         </el-table-column>
         <el-table-column prop="creator" label="操作人" width="100" show-overflow-tooltip />
         <el-table-column label="执行方式" width="90">
-          <template #default>手动触发</template>
+          <template #default="{ row }">{{ triggerLabel(row.id) }}</template>
         </el-table-column>
         <el-table-column label="提交时间" width="165">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
@@ -99,16 +132,14 @@
             <el-button link type="primary" size="small" :disabled="row.status !== 'SUCCESS'" @click="viewReport(row)">
               对比报告
             </el-button>
-            <el-tooltip content="后端能力调研中" placement="top">
-              <span class="disabled-wrap">
-                <el-button link type="primary" size="small" disabled>运行日志</el-button>
-              </span>
-            </el-tooltip>
-            <el-tooltip v-if="row.status === 'RUNNING' || row.status === 'CREATED'" content="后端能力调研中" placement="top">
-              <span class="disabled-wrap">
-                <el-button link type="primary" size="small" disabled>终止</el-button>
-              </span>
-            </el-tooltip>
+            <el-button link type="primary" size="small" @click="viewLog(row)">运行日志</el-button>
+            <el-button
+              v-if="row.status === 'RUNNING' || row.status === 'PENDING'"
+              link
+              type="danger"
+              size="small"
+              @click="killExecution(row)"
+            >终止</el-button>
             <el-dropdown trigger="click" @command="(cmd: string) => onCommand(cmd, row)">
               <el-button link type="primary" size="small" class="more-btn">...</el-button>
               <template #dropdown>
@@ -228,11 +259,56 @@
     <el-dialog v-model="sqlVisible" title="对比 SQL" width="760px" top="8vh">
       <pre class="sql-box">{{ sqlText || '暂无 SQL（任务尚未执行）' }}</pre>
     </el-dialog>
+
+    <!-- ==================== 运行日志弹窗 ==================== -->
+    <el-dialog v-model="logVisible" title="运行日志" width="860px" top="6vh" @closed="stopLogPolling">
+      <div class="log-toolbar">
+        <span class="log-hint">执行 #{{ logExecutionId }}{{ logPolling ? '（实时刷新中）' : '' }}</span>
+        <el-button size="small" @click="fetchLog(true)">刷新</el-button>
+      </div>
+      <pre ref="logBoxRef" class="log-box">{{ logContent || '暂无日志' }}</pre>
+    </el-dialog>
+
+    <!-- ==================== 新建/编辑调度弹窗 ==================== -->
+    <el-dialog
+      v-model="scheduleDialogVisible"
+      :title="scheduleForm.id ? '编辑定时调度' : '新建定时调度'"
+      width="560px"
+    >
+      <el-form :model="scheduleForm" label-width="100px">
+        <el-form-item label="对比任务">
+          <el-select
+            v-model="scheduleForm.taskId"
+            placeholder="请选择对比任务"
+            :disabled="!!scheduleForm.id"
+            style="width: 100%"
+          >
+            <el-option v-for="t in tasks" :key="t.id" :label="t.name" :value="t.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="cron 表达式">
+          <el-input v-model="scheduleForm.cronExpression" placeholder="如 0 0/5 * * * ?（每5分钟）" />
+        </el-form-item>
+        <el-form-item>
+          <el-button size="small" @click="previewCron">预览未来触发时间</el-button>
+          <div v-if="cronPreview.length" class="cron-preview">
+            <div v-for="(t, i) in cronPreview" :key="i" class="cron-preview-item">{{ i + 1 }}. {{ t }}</div>
+          </div>
+        </el-form-item>
+        <el-form-item label="启用">
+          <el-switch v-model="scheduleForm.enabled" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="scheduleDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="savingSchedule" @click="saveSchedule">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Loading } from '@element-plus/icons-vue'
@@ -281,6 +357,31 @@ const resultVisible = ref(false)
 const result = ref<any>(null)
 const sqlVisible = ref(false)
 const sqlText = ref('')
+
+/** taskId → 最近一次执行记录（执行方式列展示 trigger_type） */
+const execMap = ref<Record<number, any>>({})
+
+// ==================== 运行日志 ====================
+const logVisible = ref(false)
+const logExecutionId = ref<number>(0)
+const logContent = ref('')
+const logOffset = ref(0)
+const logPolling = ref(false)
+const logBoxRef = ref<HTMLElement | null>(null)
+let logTimer: number | undefined
+
+// ==================== 定时调度 ====================
+const schedules = ref<any[]>([])
+const loadingSchedules = ref(false)
+const scheduleDialogVisible = ref(false)
+const savingSchedule = ref(false)
+const cronPreview = ref<string[]>([])
+const scheduleForm = reactive({
+  id: null as number | null,
+  taskId: null as number | null,
+  cronExpression: '',
+  enabled: false,
+})
 
 let pollTimer: number | undefined
 let refreshTimer: number | undefined
@@ -340,6 +441,7 @@ function statusLabel(status: string) {
     case 'SUCCESS': return '运行成功'
     case 'RUNNING': return '运行中'
     case 'FAILED': return '运行失败'
+    case 'KILL': return '已终止'
     default: return '等待中'
   }
 }
@@ -349,6 +451,7 @@ function statusClass(status: string) {
     case 'SUCCESS': return 'st-success'
     case 'RUNNING': return 'st-running'
     case 'FAILED': return 'st-failed'
+    case 'KILL': return 'st-kill'
     default: return 'st-waiting'
   }
 }
@@ -532,6 +635,269 @@ function onCommand(cmd: string, row: TaskRow) {
   }
 }
 
+// ==================== 执行方式 / 终止 / 日志 ====================
+
+/** 执行方式标签：按最近一次执行的 trigger_type 显示 手动/定时 */
+function triggerLabel(taskId: number) {
+  const exec = execMap.value[taskId]
+  if (!exec) return '-'
+  return exec.triggerType === 'SCHEDULE' ? '定时' : '手动'
+}
+
+/** 拉取最近执行记录（workspace 最近 50 条），构建 taskId→最新执行映射 */
+async function loadExecutions() {
+  try {
+    const res = await fetch(`${API_BASE}/compare/executions`, { headers: authHeaders() })
+    const data = await res.json()
+    if (data.code === 200 && Array.isArray(data.data)) {
+      const map: Record<number, any> = {}
+      for (const e of data.data) {
+        if (e.taskId == null) continue
+        const cur = map[e.taskId]
+        if (!cur || (e.id ?? 0) > (cur.id ?? 0)) map[e.taskId] = e
+      }
+      execMap.value = map
+    }
+  } catch {
+    // 静默失败
+  }
+}
+
+/** 终止执行：取最近执行→校验 RUNNING/PENDING→confirm→kill API */
+async function killExecution(row: TaskRow) {
+  const exec = await latestExecution(row.id)
+  if (!exec) {
+    ElMessage.warning('暂无执行记录')
+    return
+  }
+  if (exec.status !== 'RUNNING' && exec.status !== 'PENDING') {
+    ElMessage.warning('该执行已结束，无法终止')
+    await Promise.all([fetchTasks(), loadExecutions()])
+    return
+  }
+  try {
+    await ElMessageBox.confirm(`确认终止对比任务「${row.name}」的执行吗？`, '终止确认', {
+      type: 'warning',
+      confirmButtonText: '确认终止',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  try {
+    const res = await fetch(`${API_BASE}/compare/execution/${exec.id}/kill`, { method: 'POST', headers: authHeaders() })
+    const data = await res.json()
+    if (data.code === 200) {
+      ElMessage.success('已提交终止指令')
+      await Promise.all([fetchTasks(), loadExecutions()])
+      startPolling()
+    } else {
+      ElMessage.error(data.message || '终止失败')
+    }
+  } catch {
+    ElMessage.error('终止请求失败')
+  }
+}
+
+/** 打开运行日志弹窗：拉全量，运行中则 3s 增量轮询 */
+async function viewLog(row: TaskRow) {
+  const exec = await latestExecution(row.id)
+  if (!exec) {
+    ElMessage.warning('暂无执行记录')
+    return
+  }
+  logExecutionId.value = exec.id
+  logContent.value = ''
+  logOffset.value = 0
+  logVisible.value = true
+  await fetchLog(true)
+  if (exec.status === 'RUNNING' || exec.status === 'PENDING') {
+    startLogPolling()
+  }
+}
+
+/** 拉取日志：reset= true 从头拉；否则按 offsetLine 游标增量拉 */
+async function fetchLog(reset = false) {
+  if (!logExecutionId.value) return
+  if (reset) {
+    logOffset.value = 0
+    logContent.value = ''
+  }
+  try {
+    const res = await fetch(
+      `${API_BASE}/compare/execution/${logExecutionId.value}/log?offsetLine=${logOffset.value}`,
+      { headers: authHeaders() },
+    )
+    const data = await res.json()
+    if (data.code === 200 && data.data) {
+      if (data.data.content) {
+        logContent.value += data.data.content
+        scrollLogToBottom()
+      }
+      logOffset.value = data.data.offsetLine ?? logOffset.value
+    }
+  } catch {
+    // 静默失败，轮询会重试
+  }
+}
+
+function scrollLogToBottom() {
+  nextTick(() => {
+    if (logBoxRef.value) logBoxRef.value.scrollTop = logBoxRef.value.scrollHeight
+  })
+}
+
+function startLogPolling() {
+  stopLogPolling()
+  logPolling.value = true
+  logTimer = window.setInterval(() => fetchLog(false), 3000)
+}
+
+function stopLogPolling() {
+  logPolling.value = false
+  if (logTimer) {
+    clearInterval(logTimer)
+    logTimer = undefined
+  }
+}
+
+// ==================== 定时调度 ====================
+
+async function loadSchedules() {
+  loadingSchedules.value = true
+  try {
+    const res = await fetch(`${API_BASE}/compare/schedule/list`, { headers: authHeaders() })
+    const data = await res.json()
+    if (data.code === 200) schedules.value = data.data || []
+  } catch {
+    // 静默失败
+  } finally {
+    loadingSchedules.value = false
+  }
+}
+
+function openScheduleDialog(row?: any) {
+  cronPreview.value = []
+  if (row) {
+    scheduleForm.id = row.id
+    scheduleForm.taskId = row.taskId
+    scheduleForm.cronExpression = row.cronExpression
+    scheduleForm.enabled = row.status === 1
+  } else {
+    scheduleForm.id = null
+    scheduleForm.taskId = null
+    scheduleForm.cronExpression = ''
+    scheduleForm.enabled = false
+  }
+  scheduleDialogVisible.value = true
+}
+
+async function previewCron() {
+  const cron = scheduleForm.cronExpression.trim()
+  if (!cron) {
+    ElMessage.warning('请输入 cron 表达式')
+    return
+  }
+  try {
+    const res = await fetch(
+      `${API_BASE}/compare/schedule/preview-cron?cron=${encodeURIComponent(cron)}`,
+      { headers: authHeaders() },
+    )
+    const data = await res.json()
+    if (data.code === 200) {
+      cronPreview.value = data.data || []
+    } else {
+      cronPreview.value = []
+      ElMessage.error(data.message || 'cron 预览失败')
+    }
+  } catch {
+    ElMessage.error('cron 预览请求失败')
+  }
+}
+
+async function saveSchedule() {
+  if (!scheduleForm.taskId) {
+    ElMessage.warning('请选择对比任务')
+    return
+  }
+  if (!scheduleForm.cronExpression.trim()) {
+    ElMessage.warning('请输入 cron 表达式')
+    return
+  }
+  const payload = {
+    id: scheduleForm.id,
+    taskId: scheduleForm.taskId,
+    cronExpression: scheduleForm.cronExpression.trim(),
+    status: scheduleForm.enabled ? 1 : 0,
+  }
+  savingSchedule.value = true
+  try {
+    const url = scheduleForm.id ? `${API_BASE}/compare/schedule/update` : `${API_BASE}/compare/schedule/create`
+    const method = scheduleForm.id ? 'PUT' : 'POST'
+    const res = await fetch(url, {
+      method,
+      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const data = await res.json()
+    if (data.code === 200) {
+      ElMessage.success('保存成功')
+      scheduleDialogVisible.value = false
+      await loadSchedules()
+    } else {
+      ElMessage.error(data.message || '保存失败')
+    }
+  } catch {
+    ElMessage.error('保存请求失败')
+  } finally {
+    savingSchedule.value = false
+  }
+}
+
+async function toggleSchedule(row: any, val: boolean) {
+  const status = val ? 1 : 0
+  try {
+    const res = await fetch(`${API_BASE}/compare/schedule/${row.id}/status?status=${status}`, {
+      method: 'PUT',
+      headers: authHeaders(),
+    })
+    const data = await res.json()
+    if (data.code === 200) {
+      ElMessage.success(status === 1 ? '已启用' : '已停用')
+    } else {
+      ElMessage.error(data.message || '操作失败')
+    }
+  } catch {
+    ElMessage.error('操作请求失败')
+  } finally {
+    await loadSchedules()
+  }
+}
+
+async function deleteSchedule(row: any) {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除任务「${row.taskName || row.taskId}」的定时调度吗？`,
+      '删除确认',
+      { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await fetch(`${API_BASE}/compare/schedule/${row.id}`, { method: 'DELETE', headers: authHeaders() })
+    const data = await res.json()
+    if (data.code === 200) {
+      ElMessage.success('已删除')
+      await loadSchedules()
+    } else {
+      ElMessage.error(data.message || '删除失败')
+    }
+  } catch {
+    ElMessage.error('删除请求失败')
+  }
+}
+
 // ==================== 轮询与生命周期 ====================
 
 // RUNNING 状态轮询刷新
@@ -557,7 +923,7 @@ onMounted(async () => {
   if (!userStore.currentUser) {
     await userStore.checkLoginStatus()
   }
-  await Promise.all([fetchTasks(), loadDsMeta()])
+  await Promise.all([fetchTasks(), loadDsMeta(), loadExecutions()])
   startPolling()
   // 分享链接回填：?executionId=xxx 直接打开对比报告
   const execId = Number(route.query.executionId)
@@ -566,7 +932,15 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(stopPolling)
+// 切换到定时对比 tab 时加载调度列表
+watch(activeTab, (tab) => {
+  if (tab === 'schedule') loadSchedules()
+})
+
+onUnmounted(() => {
+  stopPolling()
+  stopLogPolling()
+})
 </script>
 
 <style scoped>
@@ -631,7 +1005,49 @@ onUnmounted(stopPolling)
 .st-success { color: #67c23a; }
 .st-running { color: #409eff; }
 .st-failed { color: #f56c6c; }
+.st-kill { color: #909399; }
 .st-waiting { color: #909399; }
+
+.log-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.log-hint {
+  font-size: 13px;
+  color: #606266;
+}
+
+.log-box {
+  background-color: #1e1e1e;
+  color: #d4d4d4;
+  border-radius: 4px;
+  padding: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  font-family: 'SF Mono', Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+  height: 460px;
+  overflow: auto;
+}
+
+.cron-preview {
+  margin-top: 8px;
+  padding: 8px 12px;
+  background-color: #f5f7fa;
+  border: 1px solid #e4e7ed;
+  border-radius: 4px;
+  width: 100%;
+}
+
+.cron-preview-item {
+  font-size: 12px;
+  color: #606266;
+  line-height: 20px;
+}
 
 .disabled-wrap {
   display: inline-block;

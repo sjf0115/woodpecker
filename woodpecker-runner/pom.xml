@@ -1,0 +1,108 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.woodpecker</groupId>
+        <artifactId>woodpecker</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>woodpecker-runner</artifactId>
+    <packaging>jar</packaging>
+
+    <name>woodpecker-runner</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-common</artifactId>
+        </dependency>
+
+        <!--<dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-metric-result-formula-all</artifactId>
+            <version>${project.version}</version>
+        </dependency>-->
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-metric-all</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!--<dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-metric-expected-all</artifactId>
+            <version>${project.version}</version>
+        </dependency>-->
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-engine-executor</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-engine-spark-executor</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!--<dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-engine-local-executor</artifactId>
+            <version>${project.version}</version>
+            <exclusions>
+                <exclusion>
+                    <artifactId>slf4j-log4j12</artifactId>
+                    <groupId>org.slf4j</groupId>
+                </exclusion>
+                <exclusion>
+                    <artifactId>log4j</artifactId>
+                    <groupId>log4j</groupId>
+                </exclusion>
+            </exclusions>
+        </dependency>-->
+
+        <dependency>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-notification-plugin-email</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-notification-plugin-lark</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-notification-plugin-dingtalk</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-notification-plugin-wecombot</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-notification-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
+
+</project>

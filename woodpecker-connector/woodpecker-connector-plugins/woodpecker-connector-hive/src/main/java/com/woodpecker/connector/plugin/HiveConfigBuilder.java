@@ -11,6 +11,8 @@ import com.woodpecker.common.param.form.type.SelectParam;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -85,7 +87,10 @@ public class HiveConfigBuilder extends JdbcConfigBuilder {
      * 标记为仅 Kerberos 认证时展示
      */
     private InputParam kerberosOnly(InputParam param) {
-        param.setShowWhen(Map.of("field", AUTH_TYPE, "value", AUTH_KERBEROS));
+        Map<String, String> showWhen = new HashMap<>();
+        showWhen.put("field", AUTH_TYPE);
+        showWhen.put("value", AUTH_KERBEROS);
+        param.setShowWhen(Collections.unmodifiableMap(showWhen));
         return param;
     }
 

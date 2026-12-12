@@ -1,11 +1,11 @@
 package com.data.woodpecker.service;
 
-import com.data.woodpecker.entity.DataCompareExecution;
 import com.data.woodpecker.entity.DataCompareFieldResult;
 import com.data.woodpecker.entity.DataCompareTask;
 import com.data.woodpecker.mapper.DataCompareExecutionMapper;
 import com.data.woodpecker.mapper.DataCompareFieldResultMapper;
 import com.data.woodpecker.mapper.DataCompareTaskMapper;
+import com.data.woodpecker.runner.core.TaskExecutionRequest;
 import com.google.gson.Gson;
 import com.woodpecker.engine.api.CompareExecutionEngine;
 import com.woodpecker.engine.api.entity.CompareEngineContext;
@@ -21,19 +21,16 @@ import com.woodpecker.notification.core.client.NotificationClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
 import org.springframework.stereotype.Service;
 
-import javax.annotation.PreDestroy;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 数据对比执行生命周期编排层。
@@ -41,7 +38,15 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 职责边界：
  * - 对比计算语义（方言 SQL 组装、执行路由、diff 指标计算）在引擎层
  *   {@link CompareExecutionEngine}（本期为同源 SQL 下推引擎 JdbcPushDownCompareEngine）；
- * - 本类只负责：异步调度、执行状态流转、阈值判定、结果落库。
+ * - 本类负责：执行体（阈值判定、结果落库、通知）与失败终态落库。
+ *
+ * 迁移说明（对照 DataVines）：
+ * - 原裸线程池 + submitAsync 已由 runner 执行框架（TaskExecutionManager/Runner）接管，
+ *   本类不再持有线程池，改为被 {@link com.data.woodpecker.runner.core.TaskExecutionRunner} 同步调用；
+ * - {@link #executeSync} 只处理成功路径并落库，失败/取消直接抛异常，
+ *   由框架统一决定重试或调用 {@link #finishAsFailed} 落终态；
+ * - 状态置 RUNNING、开始时间、执行节点由框架 ack 阶段落库，本类不再重复；
+ * - kill 通过 {@link CompareEngineContext#isCancelled()} 检查点协同终止（cancelFlag 由 Runner 传入）。
  *
  * 当前限制：A/B 两侧必须为同一数据源（由引擎 supports() 校验，
  * 后续异构数据源对比通过新增引擎插件扩展，本类无需改动）。
@@ -67,50 +72,43 @@ public class CompareEngine {
     private final NotificationClient notificationClient;
     private final Gson gson = new Gson();
 
-    private final AtomicInteger threadIndex = new AtomicInteger(0);
-
-    private final ExecutorService executorPool = new ThreadPoolExecutor(
-            2, 2, 60L, TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(200),
-            r -> new Thread(r, "compare-engine-" + threadIndex.incrementAndGet()),
-            new ThreadPoolExecutor.AbortPolicy());
-
-    @PreDestroy
-    public void shutdown() {
-        executorPool.shutdown();
-    }
+    /** 在执对比上下文（executionId → context）：kill 时据此主动中断底层 JDBC 查询 */
+    private final ConcurrentHashMap<Long, CompareEngineContext> runningContexts = new ConcurrentHashMap<>();
 
     /**
-     * 异步提交一次对比执行
+     * 同步执行一次对比（由执行框架 TaskExecutionRunner 调用）。
+     *
+     * 只负责成功路径：引擎执行 → 阈值判定 → 结果落库(SUCCESS) → 通知；
+     * 执行中通过 cancelFlag 检查点感知 kill；失败/取消直接抛异常，
+     * 由框架统一决定重试或终态落库（{@link #finishAsFailed} / KILL）。
+     *
+     * @param request    执行请求（携带 task/config 快照与 executionId）
+     * @param cancelFlag 取消标志（Runner 的 cancelled，kill 时置位）
+     * @param taskLogger 执行独立日志（携带 uniqueId，SiftingAppender 分片落盘）
      */
-    public void submitAsync(Long executionId, DataCompareTask task, CompareScriptConfig config) {
-        executorPool.submit(() -> execute(executionId, task, config));
-    }
-
-    /**
-     * 执行一次对比：状态置 RUNNING → 引擎执行 → 阈值判定 → 结果落库
-     */
-    public void execute(Long executionId, DataCompareTask task, CompareScriptConfig config) {
-        executionMapper.updateStart(executionId, "RUNNING", LocalDateTime.now());
-        taskMapper.updateStatus(task.getId(), "RUNNING");
+    public void executeSync(TaskExecutionRequest request, AtomicBoolean cancelFlag, Logger taskLogger) throws Exception {
+        Long executionId = request.getExecutionId();
+        DataCompareTask task = request.getTask();
+        CompareScriptConfig config = request.getConfig();
 
         CompareSetting setting = config.getSetting() == null ? new CompareSetting() : config.getSetting();
         double threshold = setting.getThreshold() == null ? 0.1 : setting.getThreshold();
 
-        CompareResult result = null;
-        try {
-            CompareEngineContext context = CompareEngineContext.builder()
-                    .connectorProvider(connectorManager)
-                    .sourceDatasourceId(config.getSource() == null ? null : config.getSource().getDatasource_id())
-                    .targetDatasourceId(config.getTarget() == null ? null : config.getTarget().getDatasource_id())
-                    .config(config)
-                    .detailLimit(DETAIL_LIMIT)
-                    .build();
+        CompareEngineContext context = CompareEngineContext.builder()
+                .connectorProvider(connectorManager)
+                .sourceDatasourceId(config.getSource() == null ? null : config.getSource().getDatasource_id())
+                .targetDatasourceId(config.getTarget() == null ? null : config.getTarget().getDatasource_id())
+                .config(config)
+                .detailLimit(DETAIL_LIMIT)
+                .cancelFlag(cancelFlag == null ? new AtomicBoolean(false) : cancelFlag)
+                .build();
 
+        // 注册在执上下文：kill 时 cancelExecution 据此调用 context.cancel() 主动中断底层 JDBC 查询
+        runningContexts.put(executionId, context);
+        try {
             CompareExecutionEngine engine = engineRouter.route(context);
-            log.info("compare execution {} routed to engine {}", executionId,
-                    engine.getClass().getSimpleName());
-            result = engine.execute(context);
+            taskLogger.info("对比执行 {} 路由到引擎 {}", executionId, engine.getClass().getSimpleName());
+            CompareResult result = engine.execute(context);
 
             // 阈值判定 + 字段级结果落库（引擎已完成指标计算，此处只判 pass）
             fieldResultMapper.deleteByExecutionId(executionId);
@@ -128,19 +126,48 @@ public class CompareEngine {
             executionMapper.updateFinish(executionId, "SUCCESS", null,
                     gson.toJson(summary), detailJson, joinSqls(result.getExecutedSqls()), LocalDateTime.now());
             taskMapper.updateStatus(task.getId(), "SUCCESS");
+            taskLogger.info("对比执行 {} 完成，全部字段通过={}", executionId, allPass);
 
-            // Task12：执行完成，按阈值判定结果触发通知（通过 / 超阈值）
+            // 执行完成，按阈值判定结果触发通知（通过 / 超阈值）
             sendNotification(task, setting, executionId,
                     allPass ? OUTCOME_SUCCESS : OUTCOME_THRESHOLD_EXCEEDED, summary, threshold, null);
-        } catch (Exception e) {
-            log.error("compare execution {} error", executionId, e);
-            String compareSql = result == null ? null : joinSqls(result.getExecutedSqls());
-            executionMapper.updateFinish(executionId, "FAILED", truncate(e.getMessage(), 4000),
-                    null, null, compareSql, LocalDateTime.now());
-            taskMapper.updateStatus(task.getId(), "FAILED");
+        } finally {
+            runningContexts.remove(executionId);
+        }
+    }
 
-            // Task12：执行失败，触发通知
-            sendNotification(task, setting, executionId, OUTCOME_FAILED, null, threshold, e);
+    /**
+     * 主动取消指定执行（由 {@link com.data.woodpecker.runner.core.TaskExecutionRunner#kill()} 调用）：
+     * 查在执上下文 → {@link CompareEngineContext#cancel()}（置取消标志 + statement.cancel() 中断阻塞查询）。
+     * 上下文不存在（未开始/已结束）则为无操作，终态由执行框架其它路径落库。
+     */
+    public void cancelExecution(Long executionId) {
+        CompareEngineContext context = runningContexts.get(executionId);
+        if (context != null) {
+            context.cancel();
+        }
+    }
+
+    /**
+     * 重试用尽的失败终态落库 + 失败通知（由执行框架 TaskExecutionManager 在 response 阶段调用）。
+     *
+     * 对照 DataVines 的 sendErrorEmail + updateJobExecutionAndRemoveCache：
+     * 引擎执行抛异常且重试次数用尽时，回写 FAILED 并发失败通知。
+     */
+    public void finishAsFailed(TaskExecutionRequest request, String errorMsg) {
+        Long executionId = request.getExecutionId();
+        DataCompareTask task = request.getTask();
+        CompareScriptConfig config = request.getConfig();
+        CompareSetting setting = (config != null && config.getSetting() != null)
+                ? config.getSetting() : new CompareSetting();
+        double threshold = setting.getThreshold() == null ? 0.1 : setting.getThreshold();
+
+        executionMapper.updateFinish(executionId, "FAILED", truncate(errorMsg, 4000),
+                null, null, null, LocalDateTime.now());
+        if (task != null) {
+            taskMapper.updateStatus(task.getId(), "FAILED");
+            sendNotification(task, setting, executionId, OUTCOME_FAILED, null, threshold,
+                    new RuntimeException(errorMsg));
         }
     }
 
@@ -178,7 +205,7 @@ public class CompareEngine {
     }
 
     /**
-     * Task12：按 workspace 通知配置发送对比结果通知。
+     * 按 workspace 通知配置发送对比结果通知。
      * 仅当 setting.notification_enabled=true 且任务归属 workspace 存在通知配置时发送；
      * 通知失败不影响对比主流程（吞异常仅记日志）。
      *

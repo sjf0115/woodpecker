@@ -8,6 +8,10 @@ import com.data.woodpecker.entity.User;
 import com.data.woodpecker.mapper.DataCompareExecutionMapper;
 import com.data.woodpecker.mapper.DataCompareFieldResultMapper;
 import com.data.woodpecker.mapper.DataCompareTaskMapper;
+import com.data.woodpecker.runner.command.Command;
+import com.data.woodpecker.runner.command.CommandMapper;
+import com.data.woodpecker.runner.command.CommandType;
+import com.data.woodpecker.runner.core.ExecutionStatus;
 import com.data.woodpecker.utils.ContextHolder;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -27,6 +31,7 @@ import net.sf.jsqlparser.statement.select.SelectItem;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -44,7 +49,7 @@ public class DataCompareService {
     private final DataCompareTaskMapper taskMapper;
     private final DataCompareExecutionMapper executionMapper;
     private final DataCompareFieldResultMapper fieldResultMapper;
-    private final CompareEngine compareEngine;
+    private final CommandMapper commandMapper;
     private final Gson gson = new Gson();
 
     /**
@@ -84,29 +89,72 @@ public class DataCompareService {
     }
 
     /**
-     * 立即执行：创建执行记录并异步执行，返回执行记录 ID
+     * 立即执行（手动触发）：创建执行记录 + 写 START 命令，返回执行记录 ID
      */
     public Long executeTask(Long taskId) {
+        return executeTask(taskId, "MANUAL", null);
+    }
+
+    /**
+     * 触发一次对比执行（对照 DataVines JobServiceImpl.executeJob）：
+     * 并发防重（同 task 存在未完结执行则拒绝）→ 创建 PENDING 执行记录（带 trigger_type/schedule_time）
+     * → 写 START 命令（不再直调线程池，由 TaskSchedulerThread 按槽位拉取执行）→ 返回 executionId。
+     *
+     * @param triggerType  MANUAL-手动 / SCHEDULE-定时
+     * @param scheduleTime 定时触发的计划时间（手动传 null）
+     */
+    public Long executeTask(Long taskId, String triggerType, LocalDateTime scheduleTime) {
         DataCompareTask task = getTask(taskId);
+        // 校验配置可解析（提前失败，避免创建无效执行记录）
         CompareScriptConfig config = gson.fromJson(task.getConfigJson(), CompareScriptConfig.class);
         if (config == null) {
             throw new IllegalStateException("对比任务配置解析失败: " + taskId);
         }
+        // 并发防重：同任务存在 PENDING/RUNNING 执行则拒绝
+        if (executionMapper.countUnfinishedByTaskId(taskId) > 0) {
+            throw new IllegalStateException("该任务已有正在执行的实例，请等待完成后再试: " + taskId);
+        }
 
         DataCompareExecution execution = new DataCompareExecution();
         execution.setTaskId(taskId);
-        execution.setStatus("PENDING");
+        execution.setStatus(ExecutionStatus.PENDING.name());
+        execution.setTriggerType(StringUtils.isBlank(triggerType) ? "MANUAL" : triggerType);
+        execution.setScheduleTime(scheduleTime);
         executionMapper.insert(execution);
 
-        try {
-            compareEngine.submitAsync(execution.getId(), task, config);
-        } catch (Exception e) {
-            log.error("submit compare execution error, taskId: {}", taskId, e);
-            executionMapper.updateFinish(execution.getId(), "FAILED", "提交执行失败: " + e.getMessage(),
-                    null, null, null, java.time.LocalDateTime.now());
-            throw new IllegalStateException("提交执行失败: " + e.getMessage(), e);
-        }
+        // 写 START 命令，交由执行框架调度线程拉起
+        Command command = new Command();
+        command.setType(CommandType.START.name());
+        command.setExecutionId(execution.getId());
+        command.setPriority("MEDIUM");
+        commandMapper.insert(command);
+
+        log.info("提交对比执行命令, taskId: {}, executionId: {}, triggerType: {}",
+                taskId, execution.getId(), execution.getTriggerType());
         return execution.getId();
+    }
+
+    /**
+     * 终止执行（对照 DataVines kill）：校验状态为 PENDING/RUNNING → 写 KILL 命令
+     * （定向投递到执行节点 execute_host），由调度线程拉取后交 manager 终止。
+     */
+    public void killExecution(Long executionId) {
+        DataCompareExecution execution = executionMapper.findById(executionId);
+        if (execution == null) {
+            throw new IllegalArgumentException("执行记录不存在: " + executionId);
+        }
+        ExecutionStatus status = ExecutionStatus.of(execution.getStatus());
+        if (status.typeIsFinished()) {
+            throw new IllegalStateException("执行已结束（" + status.name() + "），无法终止: " + executionId);
+        }
+
+        Command command = new Command();
+        command.setType(CommandType.KILL.name());
+        command.setExecutionId(executionId);
+        command.setExecuteHost(execution.getExecuteHost());
+        command.setPriority("HIGH");
+        commandMapper.insert(command);
+        log.info("提交终止命令, executionId: {}, executeHost: {}", executionId, execution.getExecuteHost());
     }
 
     /**

@@ -1,0 +1,340 @@
+package com.woodpecker.engine.spark.executor.config;
+
+import com.woodpecker.common.config.EnvConfig;
+import com.woodpecker.common.config.SinkConfig;
+import com.woodpecker.common.config.SourceConfig;
+import com.woodpecker.common.config.enums.SinkType;
+import com.woodpecker.common.config.enums.SourceType;
+import com.woodpecker.common.entity.ConnectorParameter;
+import com.woodpecker.common.entity.job.BaseJobParameter;
+import com.woodpecker.common.exception.WoodpeckerException;
+import com.woodpecker.common.utils.JSONUtils;
+import com.woodpecker.common.utils.StringUtils;
+import com.woodpecker.connector.api.ConnectorFactory;
+import com.woodpecker.connector.api.utils.SqlUtils;
+import com.woodpecker.engine.executor.utils.ParserUtils;
+import com.woodpecker.engine.executor.config.BaseJobConfigurationBuilder;
+import com.woodpecker.metric.api.ExpectedValue;
+import com.woodpecker.metric.api.SqlMetric;
+import com.woodpecker.spi.PluginLoader;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections4.CollectionUtils;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+import static com.woodpecker.common.CommonConstants.*;
+import static com.woodpecker.common.ConfigConstants.*;
+import static com.woodpecker.common.ConfigConstants.TABLE;
+
+@Slf4j
+public abstract class BaseSparkConfigurationBuilder extends BaseJobConfigurationBuilder {
+
+    @Override
+    protected EnvConfig getEnvConfig() {
+        EnvConfig envConfig = new EnvConfig();
+        envConfig.setEngine(jobExecutionInfo.getEngineType());
+        Map<String,Object> configMap = envConfig.getConfig();
+        if (configMap == null) {
+            configMap = new HashMap<>();
+        }
+
+        ConnectorParameter connectorParameter = jobExecutionParameter.getConnectorParameter();
+        String srcConnectorType = "";
+        boolean isEnableSparkHiveSupport = false;
+        if (connectorParameter != null) {
+            srcConnectorType = connectorParameter.getType();
+            if (connectorParameter.getParameters().get(ENABLE_SPARK_HIVE_SUPPORT) != null) {
+                isEnableSparkHiveSupport = Boolean.parseBoolean((String) connectorParameter.getParameters().get(ENABLE_SPARK_HIVE_SUPPORT));
+            }
+        }
+
+        ConnectorParameter connectorParameter2 = jobExecutionParameter.getConnectorParameter2();
+
+        String srcConnectorType2 = "";
+        boolean isEnableSparkHiveSupport2 = false;
+        if (connectorParameter2 != null) {
+            srcConnectorType2 = connectorParameter2.getType();
+            if (connectorParameter2.getParameters().get(ENABLE_SPARK_HIVE_SUPPORT) != null) {
+                isEnableSparkHiveSupport2 = Boolean.parseBoolean((String) connectorParameter2.getParameters().get(ENABLE_SPARK_HIVE_SUPPORT));
+            }
+        }
+
+        if ((HIVE.equalsIgnoreCase(srcConnectorType) && isEnableSparkHiveSupport) ||
+                (HIVE.equalsIgnoreCase(srcConnectorType2) && isEnableSparkHiveSupport2)) {
+            configMap.put(ENABLE_SPARK_HIVE_SUPPORT, Boolean.TRUE);
+        }
+
+        envConfig.setConfig(configMap);
+        return envConfig;
+    }
+
+    @Override
+    protected List<SourceConfig> getSourceConfigs() throws WoodpeckerException {
+        List<SourceConfig> sourceConfigs = new ArrayList<>();
+        List<BaseJobParameter> metricJobParameterList = jobExecutionParameter.getMetricParameterList();
+        boolean isAddValidateResultDataSource = false;
+        if (CollectionUtils.isNotEmpty(metricJobParameterList)) {
+            Set<String> sourceConnectorSet = new HashSet<>();
+            Set<String> targetConnectorSet = new HashSet<>();
+            for (BaseJobParameter parameter : metricJobParameterList) {
+                String metricUniqueKey = getMetricUniqueKey(parameter);
+                Map<String, String> metricInputParameter = metric2InputParameter.get(metricUniqueKey);
+                if (jobExecutionParameter.getConnectorParameter() != null) {
+                    String metricType = parameter.getMetricType();
+                    SqlMetric sqlMetric = PluginLoader
+                            .getPluginLoader(SqlMetric.class)
+                            .getNewPlugin(metricType);
+                    if (sqlMetric.isCustomSql()) {
+                        List<String> tables = SqlUtils.extractTablesFromSelect(metricInputParameter.get(ACTUAL_AGGREGATE_SQL));
+                        if (CollectionUtils.isEmpty(tables)) {
+                            throw new WoodpeckerException("custom sql must have table");
+                        }
+                        Map<String,String> table2OutputTable = new HashMap<>();
+                        for (String table : tables) {
+                            ConnectorParameter connectorParameter = jobExecutionParameter.getConnectorParameter();
+                            ConnectorFactory connectorFactory = PluginLoader
+                                    .getPluginLoader(ConnectorFactory.class)
+                                    .getNewPlugin(connectorParameter.getType());
+                            table = table.replaceAll(connectorFactory.getDialect().getQuoteIdentifier(), "");
+                            String[] tableArray = table.split("\\.");
+                            if (tableArray.length == 1) {
+                                metricInputParameter.put(TABLE, tableArray[0]);
+                            } else {
+                                metricInputParameter.put(DATABASE, tableArray[0]);
+                                metricInputParameter.put(TABLE, tableArray[1]);
+                            }
+
+                            SourceConfig sourceConfig = new SourceConfig();
+
+                            Map<String, Object> connectorParameterMap = new HashMap<>(connectorParameter.getParameters());
+                            connectorParameterMap.putAll(metricInputParameter);
+
+                            if (connectorParameter.getParameters().get(SCHEMA) != null) {
+                                metricInputParameter.put(SCHEMA, (String)connectorParameter.getParameters().get(SCHEMA));
+                            }
+
+                            metricInputParameter.put(DATABASE_NAME, metricInputParameter.get(DATABASE));
+                            metricInputParameter.put(TABLE_NAME, metricInputParameter.get(TABLE));
+                            metricInputParameter.put(COLUMN_NAME, StringUtils.isEmpty(metricInputParameter.get(COLUMN)) ? "--" : metricInputParameter.get(COLUMN));
+
+                            connectorParameterMap.put(TABLE, metricInputParameter.get(TABLE));
+                            connectorParameterMap.put(DATABASE, metricInputParameter.get(DATABASE));
+                            connectorParameterMap = connectorFactory.getConnectorParameterConverter().converter(connectorParameterMap);
+                            connectorParameterMap.put(PASSWORD, ParserUtils.encode((String)connectorParameterMap.get(PASSWORD)));
+
+                            String outputTable = getOutputTable(metricInputParameter.get(DATABASE), metricInputParameter.get(SCHEMA), metricInputParameter.get(TABLE));
+                            String tableAlias = getTableAlias(metricInputParameter.get(DATABASE), metricInputParameter.get(SCHEMA), metricInputParameter.get(TABLE), "1");
+                            connectorParameterMap.put(OUTPUT_TABLE, outputTable);
+                            connectorParameterMap.put(DRIVER, connectorFactory.getDialect().getDriver());
+                            connectorParameterMap.put(SRC_CONNECTOR_TYPE, connectorParameter.getType());
+                            table2OutputTable.put(table, outputTable);
+
+                            metricInputParameter.put(TABLE, outputTable);
+                            metricInputParameter.put(TABLE_ALIAS, tableAlias);
+                            metricInputParameter.put(COLUMN, metricInputParameter.get(COLUMN));
+                            metricInputParameter.put(SRC_CONNECTOR_TYPE, connectorParameter.getType());
+
+                            String connectorUUID = connectorFactory.getConnectorParameterConverter().getConnectorUUID(connectorParameterMap);
+
+                            if (sourceConnectorSet.contains(connectorUUID)) {
+                                continue;
+                            }
+
+                            sourceConfig.setPlugin(connectorFactory.getCategory());
+                            sourceConfig.setConfig(connectorParameterMap);
+                            sourceConfig.setType(SourceType.SOURCE.getDescription());
+                            sourceConfigs.add(sourceConfig);
+                            sourceConnectorSet.add(connectorUUID);
+                        }
+
+                        if (StringUtils.isNotEmpty(metricInputParameter.get(ACTUAL_AGGREGATE_SQL))) {
+                            String sql = metricInputParameter.get(ACTUAL_AGGREGATE_SQL);
+                            for (Map.Entry<String, String> entry : table2OutputTable.entrySet()) {
+                                sql = sql.replaceAll(entry.getKey(), entry.getValue());
+                            }
+
+                            metricInputParameter.put(ACTUAL_AGGREGATE_SQL, sql);
+                        }
+                    } else {
+                        ConnectorParameter connectorParameter = jobExecutionParameter.getConnectorParameter();
+                        SourceConfig sourceConfig = new SourceConfig();
+
+                        Map<String, Object> connectorParameterMap = new HashMap<>(connectorParameter.getParameters());
+                        connectorParameterMap.putAll(metricInputParameter);
+
+                        if (connectorParameter.getParameters().get(SCHEMA) != null) {
+                            metricInputParameter.put(SCHEMA, (String)connectorParameter.getParameters().get(SCHEMA));
+                        }
+
+                        metricInputParameter.put(DATABASE_NAME,metricInputParameter.get(DATABASE));
+                        metricInputParameter.put(TABLE_NAME,metricInputParameter.get(TABLE));
+                        metricInputParameter.put(COLUMN_NAME,metricInputParameter.get(COLUMN));
+
+                        ConnectorFactory connectorFactory = PluginLoader
+                                .getPluginLoader(ConnectorFactory.class)
+                                .getNewPlugin(connectorParameter.getType());
+
+                        connectorParameterMap.put(TABLE, metricInputParameter.get(TABLE));
+                        connectorParameterMap.put(DATABASE, metricInputParameter.get(DATABASE));
+                        connectorParameterMap = connectorFactory.getConnectorParameterConverter().converter(connectorParameterMap);
+                        connectorParameterMap.put(PASSWORD, ParserUtils.encode((String)connectorParameterMap.get(PASSWORD)));
+
+                        String outputTable = getOutputTable(metricInputParameter.get(DATABASE), metricInputParameter.get(SCHEMA), metricInputParameter.get(TABLE));
+                        String tableAlias = getTableAlias(metricInputParameter.get(DATABASE), metricInputParameter.get(SCHEMA), metricInputParameter.get(TABLE), "1");
+                        connectorParameterMap.put(OUTPUT_TABLE, outputTable);
+                        connectorParameterMap.put(DRIVER, connectorFactory.getDialect().getDriver());
+                        connectorParameterMap.put(SRC_CONNECTOR_TYPE, connectorParameter.getType());
+
+                        metricInputParameter.put(TABLE, outputTable);
+                        metricInputParameter.put(TABLE_ALIAS, tableAlias);
+                        metricInputParameter.put(COLUMN, metricInputParameter.get(COLUMN));
+                        metricInputParameter.put(SRC_CONNECTOR_TYPE, connectorParameter.getType());
+                        metricInputParameter.put(ENGINE_TYPE, SPARK);
+
+                        String connectorUUID = connectorFactory.getConnectorParameterConverter().getConnectorUUID(connectorParameterMap);
+
+                        if (sourceConnectorSet.contains(connectorUUID)) {
+                            continue;
+                        }
+
+                        sourceConfig.setPlugin(connectorFactory.getCategory());
+                        sourceConfig.setConfig(connectorParameterMap);
+                        sourceConfig.setType(SourceType.SOURCE.getDescription());
+                        sourceConfigs.add(sourceConfig);
+                        sourceConnectorSet.add(connectorUUID);
+                    }
+                }
+
+                if (jobExecutionParameter.getConnectorParameter2() != null
+                        && jobExecutionParameter.getConnectorParameter2().getParameters() !=null) {
+                    ConnectorParameter connectorParameter2 = jobExecutionParameter.getConnectorParameter2();
+                    SourceConfig sourceConfig = new SourceConfig();
+
+                    Map<String, Object> connectorParameterMap = new HashMap<>(connectorParameter2.getParameters());
+                    connectorParameterMap.putAll(metricInputParameter);
+
+                    if (connectorParameter2.getParameters().get(SCHEMA) != null) {
+                        metricInputParameter.put(SCHEMA2, (String)connectorParameter2.getParameters().get(SCHEMA));
+                    }
+
+                    ConnectorFactory connectorFactory = PluginLoader
+                            .getPluginLoader(ConnectorFactory.class)
+                            .getNewPlugin(connectorParameter2.getType());
+
+                    connectorParameterMap.put(TABLE, metricInputParameter.get(TABLE2));
+                    connectorParameterMap.put(DATABASE, metricInputParameter.get(DATABASE2));
+                    connectorParameterMap = connectorFactory.getConnectorParameterConverter().converter(connectorParameterMap);
+                    connectorParameterMap.put(PASSWORD, ParserUtils.encode((String)connectorParameterMap.get(PASSWORD)));
+
+                    String outputTable = getOutputTable(metricInputParameter.get(DATABASE2),
+                                                        metricInputParameter.get(SCHEMA2),
+                                                        metricInputParameter.get(TABLE2)) + "_2";
+                    String tableAlias2 = getTableAlias(metricInputParameter.get(DATABASE2),
+                                                        metricInputParameter.get(SCHEMA2),
+                                                        metricInputParameter.get(TABLE2) ,"2");
+                    connectorParameterMap.put(OUTPUT_TABLE, outputTable);
+                    connectorParameterMap.put(DRIVER, connectorFactory.getDialect().getDriver());
+                    metricInputParameter.put(TABLE2, outputTable);
+                    metricInputParameter.put(TABLE2_ALIAS, tableAlias2);
+
+                    String connectorUUID = connectorFactory.getConnectorParameterConverter().getConnectorUUID(connectorParameterMap);
+                    if (targetConnectorSet.contains(connectorUUID)) {
+                        continue;
+                    }
+
+                    sourceConfig.setPlugin(connectorFactory.getCategory());
+                    sourceConfig.setConfig(connectorParameterMap);
+                    sourceConfig.setType(SourceType.TARGET.getDescription());
+                    sourceConfigs.add(sourceConfig);
+                    targetConnectorSet.add(connectorUUID);
+                }
+
+                metricInputParameter.put("actual_value", "actual_value_" + metricUniqueKey);
+
+                String expectedType = jobExecutionInfo.getEngineType() + "_" + parameter.getExpectedType();
+
+                ExpectedValue expectedValue = PluginLoader
+                        .getPluginLoader(ExpectedValue.class)
+                        .getNewPlugin(expectedType);
+
+                if (expectedValue.isNeedDefaultDatasource() && !isAddValidateResultDataSource) {
+                    sourceConfigs.add(getValidateResultDataSourceConfig());
+                    isAddValidateResultDataSource = true;
+                }
+
+                metric2InputParameter.put(metricUniqueKey, metricInputParameter);
+            }
+        }
+
+        return sourceConfigs;
+    }
+
+    protected SinkConfig getErrorSinkConfig(Map<String, String> inputParameter) {
+        SinkConfig errorDataSinkConfig = null;
+        if (StringUtils.isNotEmpty(jobExecutionInfo.getErrorDataStorageType())
+                && StringUtils.isNotEmpty(jobExecutionInfo.getErrorDataStorageParameter())) {
+            errorDataSinkConfig = new SinkConfig();
+            errorDataSinkConfig.setType(SinkType.ERROR_DATA.getDescription());
+
+            Map<String, Object> connectorParameterMap = new HashMap<>(JSONUtils.toMap(jobExecutionInfo.getErrorDataStorageParameter(),String.class, Object.class));
+            ConnectorFactory connectorFactory = PluginLoader
+                    .getPluginLoader(ConnectorFactory.class)
+                    .getNewPlugin(jobExecutionInfo.getErrorDataStorageType());
+
+            if (connectorFactory == null) {
+                return null;
+            }
+
+            String errorDataOutputToDataSourceDatabase = String.valueOf(connectorParameterMap.get(ERROR_DATA_OUTPUT_TO_DATASOURCE_DATABASE));
+
+            if (connectorParameterMap.get(ERROR_DATA_OUTPUT_TO_DATASOURCE_DATABASE) == null) {
+                connectorParameterMap = connectorFactory.getConnectorParameterConverter().converter(connectorParameterMap);
+            } else {
+                List<SourceConfig> sourceConfigs = getSourceConfigs()
+                        .stream().filter(x->SourceType.SOURCE.getDescription().equalsIgnoreCase(x.getType())).collect(Collectors.toList());
+                if (CollectionUtils.isEmpty(sourceConfigs)) {
+                    return null;
+                }
+
+                connectorParameterMap = sourceConfigs.get(0).getConfig();
+                connectorParameterMap.put(DATABASE, errorDataOutputToDataSourceDatabase);
+            }
+
+            errorDataSinkConfig.setPlugin(connectorFactory.getCategory());
+            connectorParameterMap.put(DRIVER, connectorFactory.getDialect().getDriver());
+            connectorParameterMap.put(ERROR_DATA_FILE_NAME, jobExecutionInfo.getErrorDataFileName());
+            connectorParameterMap.put(TABLE, jobExecutionInfo.getErrorDataFileName());
+            connectorParameterMap.put(SQL, "SELECT * FROM "+ inputParameter.get(INVALIDATE_ITEMS_TABLE));
+            errorDataSinkConfig.setConfig(connectorParameterMap);
+        }
+
+        return errorDataSinkConfig;
+    }
+
+    public String getOutputTable(String database, String schema, String table) {
+
+        if (!StringUtils.isEmptyOrNullStr(schema)) {
+            table = schema + "_" + table;
+        }
+
+        if (!StringUtils.isEmptyOrNullStr(database)) {
+            table = database + "_" + table;
+        }
+
+        return table;
+    }
+
+    public String getTableAlias(String database, String schema, String table, String order) {
+
+        if (!StringUtils.isEmptyOrNullStr(schema)) {
+            table = schema + "_" + table;
+        }
+
+        if (!StringUtils.isEmptyOrNullStr(database)) {
+            table = database + "_" + table;
+        }
+
+        return table+ "_" + order;
+    }
+}

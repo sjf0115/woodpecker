@@ -12,10 +12,21 @@
     <artifactId>woodpecker-engine-api</artifactId>
 
     <dependencies>
-        <!-- Connector API：Dialect/Executor 类型引用 -->
         <dependency>
             <groupId>com.woodpecker</groupId>
             <artifactId>woodpecker-connector-api</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.woodpecker</groupId>
+            <artifactId>woodpecker-spi</artifactId>
             <version>${project.version}</version>
         </dependency>
     </dependencies>

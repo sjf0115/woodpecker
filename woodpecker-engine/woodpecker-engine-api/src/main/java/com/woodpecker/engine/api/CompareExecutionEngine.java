@@ -26,4 +26,14 @@ public interface CompareExecutionEngine {
      * 执行对比，返回结构化结果（diff 指标已在引擎内计算完成）
      */
     CompareResult execute(CompareEngineContext context) throws Exception;
+
+    /**
+     * 取消执行（对照 DataVines EngineExecutor.cancel）。
+     *
+     * 默认空实现：本期同源下推引擎通过 {@link CompareEngineContext#isCancelled()}
+     * 在各 SQL 执行检查点轮询取消标志实现协同终止；
+     * 后续持有 Statement/进程句柄的引擎可覆写本方法做主动中断（如 statement.cancel()）。
+     */
+    default void cancel() {
+    }
 }

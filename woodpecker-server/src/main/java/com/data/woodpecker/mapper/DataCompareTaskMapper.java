@@ -21,4 +21,8 @@ public interface DataCompareTaskMapper {
 
     @Update("UPDATE data_compare_task SET status = #{status} WHERE id = #{id}")
     int updateStatus(@Param("id") Long id, @Param("status") String status);
+
+    /** 启动清理：遗留 RUNNING 任务标记 FAILED（与 markOrphanAsFailed 配套） */
+    @Update("UPDATE data_compare_task SET status = 'FAILED' WHERE status = 'RUNNING'")
+    int markRunningAsFailed();
 }

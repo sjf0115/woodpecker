@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    woodpecker-server 日志配置（迁移自 DataVines server-logback.xml 的 JOB_LOG_FILE 段）。
+
+    - STDOUT：保留原有控制台输出；
+    - JOB_LOG_FILE：SiftingAppender，按对比执行线程名将每次执行的日志分片落盘到
+      ${log.base}/job/yyyyMMdd/{uniqueId}.log，供执行日志 API 按 log_path 读取。
+
+    说明：项目 SLF4J 后端为 Spring Boot 默认 Logback（log4j-slf4j-impl 已排除，
+    log4j-to-slf4j 将 log4j2 API 桥接到 slf4j），故 resources 下遗留的 log4j2.properties 不生效。
+-->
+<configuration scan="true" scanPeriod="120 seconds">
+
+    <property name="log.base" value="logs"/>
+
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>[%level] %date{yyyy-MM-dd HH:mm:ss.SSS} %logger{96}:[%line] - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- 日志脱敏：%message 走 SensitiveDataConverter 过滤密码等敏感字段 -->
+    <conversionRule conversionWord="message"
+                    converterClass="com.woodpecker.common.log.SensitiveDataConverter"/>
+
+    <appender name="JOB_LOG_FILE" class="ch.qos.logback.classic.sift.SiftingAppender">
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>INFO</level>
+        </filter>
+
+        <filter class="com.woodpecker.common.log.JobExecutionLogFilter"/>
+
+        <Discriminator class="com.woodpecker.common.log.JobExecutionLogDiscriminator">
+            <key>jobExecutionUniqueId</key>
+            <logBase>${log.base}</logBase>
+        </Discriminator>
+
+        <sift>
+            <appender name="FILE-${jobExecutionUniqueId}" class="ch.qos.logback.core.FileAppender">
+                <file>${log.base}/${jobExecutionUniqueId}.log</file>
+                <encoder>
+                    <pattern>[%level] %date{yyyy-MM-dd HH:mm:ss.SSS} %logger{96}:[%line] - %message%n</pattern>
+                    <charset>UTF-8</charset>
+                </encoder>
+                <append>true</append>
+            </appender>
+        </sift>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+        <appender-ref ref="JOB_LOG_FILE"/>
+    </root>
+
+</configuration>
