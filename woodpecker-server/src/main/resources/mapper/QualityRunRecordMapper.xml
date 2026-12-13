@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.data.woodpecker.mapper.QualityRunRecordMapper">
+    <resultMap id="BaseResultMap" type="com.data.woodpecker.entity.QualityRunRecord">
+        <id column="id" jdbcType="BIGINT" property="id"/>
+        <result column="workspace_id" jdbcType="BIGINT" property="workspaceId"/>
+        <result column="monitor_id" jdbcType="BIGINT" property="monitorId"/>
+        <result column="rule_id" jdbcType="BIGINT" property="ruleId"/>
+        <result column="rule_name" jdbcType="VARCHAR" property="ruleName"/>
+        <result column="dimension" jdbcType="VARCHAR" property="dimension"/>
+        <result column="tags" jdbcType="VARCHAR" property="tags"/>
+        <result column="check_status" jdbcType="VARCHAR" property="checkStatus"/>
+        <result column="problem_handle" jdbcType="VARCHAR" property="problemHandle"/>
+        <result column="handle_status" jdbcType="VARCHAR" property="handleStatus"/>
+        <result column="level" jdbcType="VARCHAR" property="level"/>
+        <result column="gmt_create" jdbcType="TIMESTAMP" property="gmtCreate"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, workspace_id, monitor_id, rule_id, rule_name, dimension, tags,
+        check_status, problem_handle, handle_status, `level`, gmt_create
+    </sql>
+
+    <select id="selectByParams" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from quality_run_record
+        where 1 = 1
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+        <if test="p != null">
+            <if test="p.dimension != null and p.dimension != ''">
+                and dimension = #{p.dimension,jdbcType=VARCHAR}
+            </if>
+            <if test="p.checkStatus != null and p.checkStatus != ''">
+                and check_status = #{p.checkStatus,jdbcType=VARCHAR}
+            </if>
+            <if test="p.handleStatus != null and p.handleStatus != ''">
+                and handle_status = #{p.handleStatus,jdbcType=VARCHAR}
+            </if>
+            <if test="p.level != null and p.level != ''">
+                and `level` = #{p.level,jdbcType=VARCHAR}
+            </if>
+            <if test="p.ruleName != null and p.ruleName != ''">
+                and rule_name like concat('%', #{p.ruleName,jdbcType=VARCHAR}, '%')
+            </if>
+        </if>
+        order by gmt_create desc, id desc
+    </select>
+
+    <select id="findById" parameterType="java.lang.Long" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from quality_run_record
+        where id = #{id,jdbcType=BIGINT}
+    </select>
+
+    <!-- ==================== 大盘聚合查询 ==================== -->
+
+    <select id="aggregateByDimension" resultType="java.util.LinkedHashMap">
+        select dimension as dimension,
+               sum(case when check_status = 'pass' then 1 else 0 end) as passed,
+               count(1) as total
+        from quality_run_record
+        where dimension is not null and dimension != ''
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+        group by dimension
+    </select>
+
+    <select id="aggregateByCheckStatus" resultType="java.util.LinkedHashMap">
+        select check_status as checkStatus, count(1) as value
+        from quality_run_record
+        where check_status is not null
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+        group by check_status
+    </select>
+
+    <select id="aggregateByHour" resultType="java.util.LinkedHashMap">
+        select hour(gmt_create) as hour, count(1) as value
+        from quality_run_record
+        where date(gmt_create) = curdate()
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+        group by hour(gmt_create)
+        order by hour asc
+    </select>
+
+    <select id="topProblemTables" resultType="java.util.LinkedHashMap">
+        select ru.table_name as `table`,
+               tc.`path` as project,
+               count(1) as problemRuleCount,
+               sum(case when r.check_status = 'strong-red' then 1 else 0 end) as strongRed,
+               sum(case when r.check_status = 'strong-orange' then 1 else 0 end) as strongOrange
+        from quality_run_record r
+        left join quality_rule ru on r.rule_id = ru.id
+        left join quality_table_config tc on ru.table_name = tc.table_name and tc.workspace_id = r.workspace_id
+        where r.check_status in ('strong-red', 'strong-orange', 'weak-red', 'weak-orange', 'fail')
+        and ru.table_name is not null
+        <if test="workspaceId != null">
+            and r.workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+        group by ru.table_name, tc.`path`
+        order by problemRuleCount desc
+        limit 10
+    </select>
+
+    <select id="topProblemOwners" resultType="java.util.LinkedHashMap">
+        select tc.`owner` as owner,
+               count(1) as problemRuleCount,
+               sum(case when r.level = 'strong' and r.check_status in ('strong-red', 'strong-orange') then 1 else 0 end) as blockedRuleCount,
+               count(distinct r.rule_id) as checkedRuleCount,
+               count(distinct ru.table_name) as problemTableCount
+        from quality_run_record r
+        left join quality_rule ru on r.rule_id = ru.id
+        left join quality_table_config tc on ru.table_name = tc.table_name and tc.workspace_id = r.workspace_id
+        where r.check_status in ('strong-red', 'strong-orange', 'weak-red', 'weak-orange', 'fail')
+        and tc.`owner` is not null and tc.`owner` != ''
+        <if test="workspaceId != null">
+            and r.workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+        group by tc.`owner`
+        order by problemRuleCount desc
+        limit 10
+    </select>
+
+    <select id="countProblemTables" resultType="java.lang.Integer">
+        select count(distinct ru.table_name)
+        from quality_run_record r
+        left join quality_rule ru on r.rule_id = ru.id
+        where r.check_status in ('strong-red', 'strong-orange', 'weak-red', 'weak-orange', 'fail')
+        and ru.table_name is not null
+        <if test="workspaceId != null">
+            and r.workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+    </select>
+</mapper>

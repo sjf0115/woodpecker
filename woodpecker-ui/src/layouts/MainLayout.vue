@@ -40,6 +40,34 @@
           </template>
         </el-dropdown>
 
+        <!-- 数据质量 - 有下拉 -->
+        <el-dropdown class="nav-dropdown" trigger="hover" popper-class="nav-dropdown-popper">
+          <div class="nav-item" :class="{ active: activeTopNav === 'quality' }">
+            数据质量
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </div>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item @click="router.push('/quality/dashboard')">
+                <el-icon><DataLine /></el-icon>
+                <span>质量大盘</span>
+              </el-dropdown-item>
+              <el-dropdown-item @click="router.push('/quality/rule')">
+                <el-icon><Files /></el-icon>
+                <span>规则列表</span>
+              </el-dropdown-item>
+              <el-dropdown-item @click="router.push('/quality/monitor')">
+                <el-icon><Monitor /></el-icon>
+                <span>质量监控</span>
+              </el-dropdown-item>
+              <el-dropdown-item @click="router.push('/quality/report')">
+                <el-icon><DataAnalysis /></el-icon>
+                <span>质量报告</span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+
         <!-- 数据源管理 - 有下拉 -->
         <el-dropdown class="nav-dropdown" trigger="hover" popper-class="nav-dropdown-popper">
           <div class="nav-item" :class="{ active: activeTopNav === 'datasource' }">
@@ -141,6 +169,47 @@
           text-color="#303133"
           active-text-color="#409EFF"
         >
+          <!-- 数据质量子菜单 -->
+          <template v-if="activeTopNav === 'quality'">
+            <div class="menu-group-title">质量概览</div>
+            <el-menu-item index="/quality/dashboard">
+              <el-icon><DataLine /></el-icon>
+              <span>质量大盘</span>
+            </el-menu-item>
+            <div class="menu-group-title">质量资产</div>
+            <el-menu-item index="/quality/rule">
+              <el-icon><Files /></el-icon>
+              <span>规则列表</span>
+            </el-menu-item>
+            <el-menu-item index="/quality/template">
+              <el-icon><DocumentChecked /></el-icon>
+              <span>规则模板库</span>
+            </el-menu-item>
+            <div class="menu-group-title">规则配置</div>
+            <el-menu-item index="/quality/config/table">
+              <el-icon><SetUp /></el-icon>
+              <span>按表配置</span>
+            </el-menu-item>
+            <el-menu-item index="/quality/config/template">
+              <el-icon><TrendCharts /></el-icon>
+              <span>按模板配置</span>
+            </el-menu-item>
+            <div class="menu-group-title">质量运维</div>
+            <el-menu-item index="/quality/monitor">
+              <el-icon><Monitor /></el-icon>
+              <span>质量监控</span>
+            </el-menu-item>
+            <el-menu-item index="/quality/record">
+              <el-icon><Histogram /></el-icon>
+              <span>运行记录</span>
+            </el-menu-item>
+            <div class="menu-group-title">质量分析</div>
+            <el-menu-item index="/quality/report">
+              <el-icon><DataAnalysis /></el-icon>
+              <span>质量报告</span>
+            </el-menu-item>
+          </template>
+
           <!-- 数据对比子菜单 -->
           <template v-if="activeTopNav === 'compare'">
             <div class="menu-group-title">数据对比</div>
@@ -196,6 +265,7 @@ import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   DataLine, ArrowDown, User, UserFilled, CopyDocument, EditPen, Coin, FolderAdd, SwitchButton, Bell,
+  DataAnalysis, Files, Monitor, TrendCharts, DocumentChecked, SetUp, Histogram,
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '@/stores/user'
@@ -249,6 +319,7 @@ const handleLogout = async () => {
 const activeTopNav = computed(() => {
   const path = route.path
   if (path.startsWith('/compare')) return 'compare'
+  if (path.startsWith('/quality')) return 'quality'
   if (path.startsWith('/datasource')) return 'datasource'
   if (path.startsWith('/users')) return 'system'
   if (path.startsWith('/notification')) return 'system'

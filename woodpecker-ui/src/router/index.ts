@@ -13,6 +13,14 @@ import DataSourceCreate from '../views/datasource/create.vue'
 import DataSourceDetail from '../views/datasource/detail.vue'
 import WorkspaceView from '../views/WorkspaceView.vue'
 import NotificationView from '../views/NotificationView.vue'
+import QualityDashboard from '../views/quality/Dashboard.vue'
+import QualityRuleList from '../views/quality/RuleList.vue'
+import QualityTemplateLibrary from '../views/quality/TemplateLibrary.vue'
+import QualityConfigByTable from '../views/quality/ConfigByTable.vue'
+import QualityConfigByTemplate from '../views/quality/ConfigByTemplate.vue'
+import QualityMonitor from '../views/quality/QualityMonitor.vue'
+import QualityRunRecord from '../views/quality/RunRecord.vue'
+import QualityReport from '../views/quality/QualityReport.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -82,6 +90,51 @@ const router = createRouter({
       path: '/notification',
       name: 'notification',
       component: NotificationView,
+    },
+    // ==================== 数据质量 ====================
+    {
+      path: '/quality',
+      redirect: '/quality/dashboard',
+    },
+    {
+      path: '/quality/dashboard',
+      name: 'quality-dashboard',
+      component: QualityDashboard,
+    },
+    {
+      path: '/quality/rule',
+      name: 'quality-rule',
+      component: QualityRuleList,
+    },
+    {
+      path: '/quality/template',
+      name: 'quality-template',
+      component: QualityTemplateLibrary,
+    },
+    {
+      path: '/quality/config/table',
+      name: 'quality-config-table',
+      component: QualityConfigByTable,
+    },
+    {
+      path: '/quality/config/template',
+      name: 'quality-config-template',
+      component: QualityConfigByTemplate,
+    },
+    {
+      path: '/quality/monitor',
+      name: 'quality-monitor',
+      component: QualityMonitor,
+    },
+    {
+      path: '/quality/record',
+      name: 'quality-record',
+      component: QualityRunRecord,
+    },
+    {
+      path: '/quality/report',
+      name: 'quality-report',
+      component: QualityReport,
     },
   ],
 })

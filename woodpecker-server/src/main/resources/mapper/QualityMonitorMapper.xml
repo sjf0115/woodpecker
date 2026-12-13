@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.data.woodpecker.mapper.QualityMonitorMapper">
+    <resultMap id="BaseResultMap" type="com.data.woodpecker.entity.QualityMonitor">
+        <id column="id" jdbcType="BIGINT" property="id"/>
+        <result column="workspace_id" jdbcType="BIGINT" property="workspaceId"/>
+        <result column="name" jdbcType="VARCHAR" property="name"/>
+        <result column="description" jdbcType="VARCHAR" property="description"/>
+        <result column="table_name" jdbcType="VARCHAR" property="table"/>
+        <result column="tags" jdbcType="VARCHAR" property="tags"/>
+        <result column="trigger_type" jdbcType="VARCHAR" property="trigger"/>
+        <result column="status" jdbcType="INTEGER" property="status"/>
+        <result column="creator" jdbcType="VARCHAR" property="creator"/>
+        <result column="modifier" jdbcType="VARCHAR" property="modifier"/>
+        <result column="gmt_create" jdbcType="TIMESTAMP" property="gmtCreate"/>
+        <result column="gmt_modified" jdbcType="TIMESTAMP" property="gmtModified"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, workspace_id, name, description, table_name, tags, trigger_type,
+        status, creator, modifier, gmt_create, gmt_modified
+    </sql>
+
+    <select id="selectByParams" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from quality_monitor
+        where 1 = 1
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+        <if test="p != null">
+            <if test="p.table != null and p.table != ''">
+                and table_name = #{p.table,jdbcType=VARCHAR}
+            </if>
+            <if test="p.status != null">
+                and status = #{p.status,jdbcType=INTEGER}
+            </if>
+            <if test="p.keyword != null and p.keyword != ''">
+                and (name like concat('%', #{p.keyword,jdbcType=VARCHAR}, '%')
+                     or description like concat('%', #{p.keyword,jdbcType=VARCHAR}, '%'))
+            </if>
+        </if>
+        order by gmt_modified desc, id desc
+    </select>
+
+    <select id="findById" parameterType="java.lang.Long" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from quality_monitor
+        where id = #{id,jdbcType=BIGINT}
+    </select>
+
+    <insert id="insertSelective" parameterType="com.data.woodpecker.entity.QualityMonitor"
+            useGeneratedKeys="true" keyProperty="id">
+        insert into quality_monitor
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="workspaceId != null">workspace_id,</if>
+            <if test="name != null and name != ''">name,</if>
+            <if test="description != null and description != ''">description,</if>
+            <if test="table != null and table != ''">table_name,</if>
+            <if test="tags != null and tags != ''">tags,</if>
+            <if test="trigger != null and trigger != ''">trigger_type,</if>
+            <if test="status != null">status,</if>
+            <if test="creator != null and creator != ''">creator,</if>
+            <if test="modifier != null and modifier != ''">modifier,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="workspaceId != null">#{workspaceId,jdbcType=BIGINT},</if>
+            <if test="name != null and name != ''">#{name,jdbcType=VARCHAR},</if>
+            <if test="description != null and description != ''">#{description,jdbcType=VARCHAR},</if>
+            <if test="table != null and table != ''">#{table,jdbcType=VARCHAR},</if>
+            <if test="tags != null and tags != ''">#{tags,jdbcType=VARCHAR},</if>
+            <if test="trigger != null and trigger != ''">#{trigger,jdbcType=VARCHAR},</if>
+            <if test="status != null">#{status,jdbcType=INTEGER},</if>
+            <if test="creator != null and creator != ''">#{creator,jdbcType=VARCHAR},</if>
+            <if test="modifier != null and modifier != ''">#{modifier,jdbcType=VARCHAR},</if>
+        </trim>
+    </insert>
+
+    <update id="updateByIdSelective" parameterType="com.data.woodpecker.entity.QualityMonitor">
+        update quality_monitor
+        <set>
+            <if test="name != null and name != ''">name = #{name,jdbcType=VARCHAR},</if>
+            <if test="description != null">description = #{description,jdbcType=VARCHAR},</if>
+            <if test="table != null">table_name = #{table,jdbcType=VARCHAR},</if>
+            <if test="tags != null">tags = #{tags,jdbcType=VARCHAR},</if>
+            <if test="trigger != null and trigger != ''">trigger_type = #{trigger,jdbcType=VARCHAR},</if>
+            <if test="status != null">status = #{status,jdbcType=INTEGER},</if>
+            <if test="modifier != null and modifier != ''">modifier = #{modifier,jdbcType=VARCHAR},</if>
+        </set>
+        where id = #{id,jdbcType=BIGINT}
+    </update>
+
+    <delete id="deleteById" parameterType="java.lang.Long">
+        delete from quality_monitor
+        where id = #{id,jdbcType=BIGINT}
+    </delete>
+</mapper>

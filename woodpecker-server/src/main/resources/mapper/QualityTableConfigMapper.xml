@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.data.woodpecker.mapper.QualityTableConfigMapper">
+    <resultMap id="BaseResultMap" type="com.data.woodpecker.entity.QualityTableConfig">
+        <id column="id" jdbcType="BIGINT" property="id"/>
+        <result column="workspace_id" jdbcType="BIGINT" property="workspaceId"/>
+        <result column="datasource_id" jdbcType="VARCHAR" property="datasourceId"/>
+        <result column="database_name" jdbcType="VARCHAR" property="databaseName"/>
+        <result column="table_name" jdbcType="VARCHAR" property="tableName"/>
+        <result column="description" jdbcType="VARCHAR" property="description"/>
+        <result column="path" jdbcType="VARCHAR" property="path"/>
+        <result column="owner" jdbcType="VARCHAR" property="owner"/>
+        <result column="enabled_rule_count" jdbcType="INTEGER" property="enabledRuleCount"/>
+        <result column="total_rule_count" jdbcType="INTEGER" property="totalRuleCount"/>
+        <result column="gmt_create" jdbcType="TIMESTAMP" property="gmtCreate"/>
+        <result column="gmt_modified" jdbcType="TIMESTAMP" property="gmtModified"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, workspace_id, datasource_id, database_name, table_name, description, `path`, `owner`,
+        enabled_rule_count, total_rule_count, gmt_create, gmt_modified
+    </sql>
+
+    <select id="selectByParams" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from quality_table_config
+        where 1 = 1
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+        <if test="p != null">
+            <if test="p.datasourceId != null and p.datasourceId != ''">
+                and datasource_id = #{p.datasourceId,jdbcType=VARCHAR}
+            </if>
+            <if test="p.databaseName != null and p.databaseName != ''">
+                and database_name = #{p.databaseName,jdbcType=VARCHAR}
+            </if>
+            <if test="p.tableName != null and p.tableName != ''">
+                and table_name = #{p.tableName,jdbcType=VARCHAR}
+            </if>
+            <if test="p.keyword != null and p.keyword != ''">
+                and (table_name like concat('%', #{p.keyword,jdbcType=VARCHAR}, '%')
+                     or description like concat('%', #{p.keyword,jdbcType=VARCHAR}, '%'))
+            </if>
+        </if>
+        order by gmt_modified desc, id desc
+    </select>
+
+    <select id="findById" parameterType="java.lang.Long" resultMap="BaseResultMap">
+        select
+        <include refid="Base_Column_List"/>
+        from quality_table_config
+        where id = #{id,jdbcType=BIGINT}
+    </select>
+
+    <insert id="insertSelective" parameterType="com.data.woodpecker.entity.QualityTableConfig"
+            useGeneratedKeys="true" keyProperty="id">
+        insert into quality_table_config
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="workspaceId != null">workspace_id,</if>
+            <if test="datasourceId != null and datasourceId != ''">datasource_id,</if>
+            <if test="databaseName != null and databaseName != ''">database_name,</if>
+            <if test="tableName != null and tableName != ''">table_name,</if>
+            <if test="description != null and description != ''">description,</if>
+            <if test="path != null and path != ''">`path`,</if>
+            <if test="owner != null and owner != ''">`owner`,</if>
+            <if test="enabledRuleCount != null">enabled_rule_count,</if>
+            <if test="totalRuleCount != null">total_rule_count,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="workspaceId != null">#{workspaceId,jdbcType=BIGINT},</if>
+            <if test="datasourceId != null and datasourceId != ''">#{datasourceId,jdbcType=VARCHAR},</if>
+            <if test="databaseName != null and databaseName != ''">#{databaseName,jdbcType=VARCHAR},</if>
+            <if test="tableName != null and tableName != ''">#{tableName,jdbcType=VARCHAR},</if>
+            <if test="description != null and description != ''">#{description,jdbcType=VARCHAR},</if>
+            <if test="path != null and path != ''">#{path,jdbcType=VARCHAR},</if>
+            <if test="owner != null and owner != ''">#{owner,jdbcType=VARCHAR},</if>
+            <if test="enabledRuleCount != null">#{enabledRuleCount,jdbcType=INTEGER},</if>
+            <if test="totalRuleCount != null">#{totalRuleCount,jdbcType=INTEGER},</if>
+        </trim>
+    </insert>
+
+    <update id="updateByIdSelective" parameterType="com.data.woodpecker.entity.QualityTableConfig">
+        update quality_table_config
+        <set>
+            <if test="datasourceId != null">datasource_id = #{datasourceId,jdbcType=VARCHAR},</if>
+            <if test="databaseName != null">database_name = #{databaseName,jdbcType=VARCHAR},</if>
+            <if test="tableName != null and tableName != ''">table_name = #{tableName,jdbcType=VARCHAR},</if>
+            <if test="description != null">description = #{description,jdbcType=VARCHAR},</if>
+            <if test="path != null">`path` = #{path,jdbcType=VARCHAR},</if>
+            <if test="owner != null">`owner` = #{owner,jdbcType=VARCHAR},</if>
+            <if test="enabledRuleCount != null">enabled_rule_count = #{enabledRuleCount,jdbcType=INTEGER},</if>
+            <if test="totalRuleCount != null">total_rule_count = #{totalRuleCount,jdbcType=INTEGER},</if>
+        </set>
+        where id = #{id,jdbcType=BIGINT}
+    </update>
+
+    <delete id="deleteById" parameterType="java.lang.Long">
+        delete from quality_table_config
+        where id = #{id,jdbcType=BIGINT}
+    </delete>
+
+    <select id="countByWorkspace" resultType="java.lang.Integer">
+        select count(1) from quality_table_config
+        where 1 = 1
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+    </select>
+
+    <select id="selectOwnerTableCount" resultType="java.util.LinkedHashMap">
+        select `owner` as owner, count(1) as tableCount
+        from quality_table_config
+        where `owner` is not null and `owner` != ''
+        <if test="workspaceId != null">
+            and workspace_id = #{workspaceId,jdbcType=BIGINT}
+        </if>
+        group by `owner`
+        order by tableCount desc
+    </select>
+</mapper>
